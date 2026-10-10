@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Arcanum.Client/Arcanum.Client.csproj" />
+    <Project Path="src/Arcanum.Domain/Arcanum.Domain.csproj" />
+    <Project Path="src/Arcanum.Server/Arcanum.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Arcanum.Tests/Arcanum.Tests.csproj" />
+  </Folder>
+</Solution>
