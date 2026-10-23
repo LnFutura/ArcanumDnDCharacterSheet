@@ -1,0 +1,86 @@
+using Arcanum.Domain;
+
+namespace Arcanum.Tests.Domain;
+
+public class ValidationTests
+{
+    [Fact]
+    public void TestPaladin_IsValid()
+    {
+        Assert.Empty(TestCharacters.Paladin().Validate());
+    }
+
+    [Fact]
+    public void DemoAldric_IsValid()
+    {
+        Assert.Empty(DemoCharacters.Aldric().Validate());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(21)]
+    public void Level_OutsideOneToTwenty_IsInvalid(int level)
+    {
+        var character = TestCharacters.Paladin();
+        character.Level = level;
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void EmptyName_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Name = " ";
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void AbilityOutsideOneToThirty_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Abilities.Strength.Score = 31;
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void CurrentHpAboveMax_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.HitPoints.Current = 50;
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void TwoDefensesForOneDamageType_AreInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Defenses.Add(new() { DamageType = DamageType.Fire, Relation = DamageRelation.Immune });
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void SlotLevelOutsideOneToNine_IsInvalid(int level)
+    {
+        var character = TestCharacters.Paladin();
+        character.Spellcasting!.SlotLevels.Add(new() { Level = level, Current = 1, Max = 1 });
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void ResourceAboveMax_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Resources[0].Current = 99;
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void ConcentrationOnUnknownSpell_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Concentration.Start(Guid.NewGuid());
+        Assert.NotEmpty(character.Validate());
+    }
+}
