@@ -1,0 +1,103 @@
+using Arcanum.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace Arcanum.Tests.Server;
+
+public class AppDbContextTests
+{
+    [Fact]
+    public void Character_SurvivesSaveAndLoad()
+    {
+        using var database = new TestDatabase();
+        var original = DemoCharacters.Aldric();
+
+        using (var context = database.CreateContext())
+        {
+            context.Characters.Add(original);
+            context.SaveChanges();
+        }
+
+        using (var context = database.CreateContext())
+        {
+            var loaded = context.Characters.Single(c => c.Id == original.Id);
+
+            Assert.Equal(original.Name, loaded.Name);
+            Assert.Equal(original.Subclass, loaded.Subclass);
+            Assert.Equal(16, loaded.Abilities.Charisma.Score);
+            Assert.True(loaded.Abilities.Wisdom.IsSaveProficient);
+            Assert.False(loaded.Abilities.Strength.IsSaveProficient);
+            Assert.Equal(47, loaded.HitPoints.Current);
+            Assert.Equal(5, loaded.HitPoints.Temp);
+            Assert.Equal(AbilityType.Charisma, loaded.Spellcasting!.Ability);
+            Assert.Equal(original.Spellcasting!.KnownSpellIds, loaded.Spellcasting.KnownSpellIds);
+            Assert.Equal(2, loaded.Spellcasting.SlotLevels.Count);
+            Assert.Equal(3, loaded.Spellcasting.Slot(1)!.Current);
+            Assert.Equal(2, loaded.Resources.Count);
+            Assert.Equal(5, loaded.Features.Count);
+            Assert.Contains(loaded.Defenses, d => d.DamageType == DamageType.Cold && d.Relation == DamageRelation.Vulnerable);
+
+            // Производные значения считаются из загруженной базы так же, как из исходной.
+            Assert.Equal(original.SpellSaveDc, loaded.SpellSaveDc);
+        }
+    }
+
+    [Fact]
+    public void NonCaster_LoadsWithoutSpellcasting()
+    {
+        using var database = new TestDatabase();
+        var fighter = DemoCharacters.Aldric();
+        fighter.Spellcasting = null;
+
+        using (var context = database.CreateContext())
+        {
+            context.Characters.Add(fighter);
+            context.SaveChanges();
+        }
+
+        using (var context = database.CreateContext())
+        {
+            Assert.Null(context.Characters.Single().Spellcasting);
+        }
+    }
+
+    [Fact]
+    public void EnumsAreStoredAsText()
+    {
+        using var database = new TestDatabase();
+        using (var context = database.CreateContext())
+        {
+            context.Characters.Add(DemoCharacters.Aldric());
+            context.SaveChanges();
+        }
+
+        using var check = database.CreateContext();
+        var relations = check.Database
+            .SqlQueryRaw<string>("SELECT Relation AS Value FROM Defenses ORDER BY Relation")
+            .ToList();
+        Assert.Equal(["Immune", "Resist", "Vulnerable"], relations);
+    }
+
+    [Fact]
+    public void DeletingCharacter_RemovesAllItsParts()
+    {
+        using var database = new TestDatabase();
+        var aldric = DemoCharacters.Aldric();
+        using (var context = database.CreateContext())
+        {
+            context.Characters.Add(aldric);
+            context.SaveChanges();
+        }
+
+        using (var context = database.CreateContext())
+        {
+            context.Characters.Where(c => c.Id == aldric.Id).ExecuteDelete();
+        }
+
+        using var check = database.CreateContext();
+        int leftovers = check.Database
+            .SqlQueryRaw<int>("SELECT (SELECT COUNT(*) FROM Resources) + (SELECT COUNT(*) FROM Features) + " +
+                              "(SELECT COUNT(*) FROM Defenses) + (SELECT COUNT(*) FROM SpellSlotLevels) AS Value")
+            .Single();
+        Assert.Equal(0, leftovers);
+    }
+}
