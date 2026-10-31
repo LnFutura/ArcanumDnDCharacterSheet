@@ -14,4 +14,9 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.13" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Справочник встроен в сборку сервера: он не потеряется при публикации и не зависит от рабочей папки -->
+    <EmbeddedResource Include="Data/Srd/5e-SRD-Spells.json" LogicalName="Arcanum.Server.Srd.Spells.json" />
+  </ItemGroup>
+
 </Project>
