@@ -1,0 +1,109 @@
+using Arcanum.Domain;
+using Arcanum.Server.Characters;
+using Arcanum.Server.Data;
+
+namespace Arcanum.Tests.Server;
+
+public class CharacterRepositoryTests : IDisposable
+{
+    private readonly TestDatabase _database = new();
+
+    public void Dispose() => _database.Dispose();
+
+    // Каждый вызов — новое подключение к той же базе, как отдельный запрос к серверу.
+    private AppDbContext TakeContext(out CharacterRepository repository)
+    {
+        var context = _database.CreateContext();
+        repository = new CharacterRepository(context);
+        return context;
+    }
+
+    [Fact]
+    public async Task Save_CreatesThenGetAllShowsSummary()
+    {
+        var aldric = DemoCharacters.Aldric();
+        using (var _ = TakeContext(out var repository))
+        {
+            Assert.True(await repository.SaveAsync(aldric));
+        }
+        using (var _ = TakeContext(out var repository))
+        {
+            var summary = Assert.Single(await repository.GetAllAsync());
+            Assert.Equal(new CharacterSummary(aldric.Id, "Сэр Алдрик Вейн", "Паладин", 6, aldric.UpdatedAt), summary);
+        }
+    }
+
+    [Fact]
+    public async Task Save_ReplacesWholeCharacterIncludingRemovedParts()
+    {
+        var aldric = DemoCharacters.Aldric();
+        using (var _ = TakeContext(out var repository))
+        {
+            await repository.SaveAsync(aldric);
+        }
+
+        // На телефоне персонаж получил урон, потерял защиту от холода и одну особенность.
+        aldric.TakeDamage(10);
+        aldric.Defenses.RemoveAll(d => d.DamageType == DamageType.Cold);
+        aldric.Features.RemoveAt(0);
+        aldric.Resources[0].Use();
+        using (var _ = TakeContext(out var repository))
+        {
+            Assert.False(await repository.SaveAsync(aldric));
+        }
+
+        using (var _ = TakeContext(out var repository))
+        {
+            var loaded = await repository.GetByIdAsync(aldric.Id);
+            Assert.Equal(aldric.HitPoints.Current, loaded!.HitPoints.Current);
+            Assert.Equal(2, loaded.Defenses.Count);
+            Assert.Equal(4, loaded.Features.Count);
+            Assert.Equal(0, loaded.Resources.Single(r => r.Name == "Божественный канал").Current);
+        }
+    }
+
+    [Fact]
+    public async Task GetById_UnknownIsNull()
+    {
+        using var _ = TakeContext(out var repository);
+        Assert.Null(await repository.GetByIdAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Delete_RemovesOnlyExisting()
+    {
+        var aldric = DemoCharacters.Aldric();
+        using (var _ = TakeContext(out var repository))
+        {
+            await repository.SaveAsync(aldric);
+        }
+        using (var _ = TakeContext(out var repository))
+        {
+            Assert.True(await repository.DeleteAsync(aldric.Id));
+            Assert.False(await repository.DeleteAsync(aldric.Id));
+            Assert.Empty(await repository.GetAllAsync());
+        }
+    }
+
+    [Fact]
+    public async Task Save_KeepsOrderOfResourcesFeaturesAndDefenses()
+    {
+        var aldric = DemoCharacters.Aldric();
+        aldric.Resources.Reverse();
+        aldric.Features.Reverse();
+        aldric.Defenses.Reverse();
+        using (var _ = TakeContext(out var repository))
+        {
+            await repository.SaveAsync(aldric);
+        }
+
+        using (var _ = TakeContext(out var repository))
+        {
+            var loaded = await repository.GetByIdAsync(aldric.Id);
+            Assert.Equal(aldric.Resources.Select(r => r.Name), loaded!.Resources.Select(r => r.Name));
+            Assert.Equal(aldric.Features.Select(f => f.Name), loaded.Features.Select(f => f.Name));
+            Assert.Equal(aldric.Defenses.Select(d => d.DamageType), loaded.Defenses.Select(d => d.DamageType));
+            Assert.Equal([1, 2], loaded.Spellcasting!.SlotLevels.Select(s => s.Level));
+        }
+    }
+}

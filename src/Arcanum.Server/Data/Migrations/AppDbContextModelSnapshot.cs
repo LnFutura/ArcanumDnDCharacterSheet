@@ -305,6 +305,9 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Property<string>("DamageType")
                                 .HasColumnType("TEXT");
 
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
+
                             b1.Property<string>("Relation")
                                 .IsRequired()
                                 .HasColumnType("TEXT");
@@ -333,6 +336,9 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Property<string>("Name")
                                 .IsRequired()
                                 .HasColumnType("TEXT");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
 
                             b1.HasKey("Id");
 
@@ -391,6 +397,9 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Property<string>("Name")
                                 .IsRequired()
                                 .HasColumnType("TEXT");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
 
                             b1.Property<string>("Recharge")
                                 .IsRequired()

@@ -1,5 +1,6 @@
 using Arcanum.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Arcanum.Server.Data;
 
@@ -12,12 +13,26 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Character> Characters => Set<Character>();
     public DbSet<Spell> Spells => Set<Spell>();
 
+    /// <summary>
+    /// Служебный столбец «место в списке» у ресурсов, особенностей и защит. База не хранит порядок
+    /// элементов, а игроку важно, чтобы способности не перемешивались. В домене этого свойства нет.
+    /// </summary>
+    public const string PositionColumn = "Position";
+
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
         // Перечисления хранятся текстом ("Fire"), а не номером: тогда перестановка вариантов
         // в коде не перепутает значения у уже сохранённых персонажей.
         configurationBuilder.Properties<Enum>().HaveConversion<string>();
+
+        // SQLite хранит время текстом и при чтении забывает, что это UTC. Пометка нужна телефону:
+        // без неё время правки могло бы прочитаться как местное и сравнение копий сбилось бы на часы.
+        configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
     }
+
+    private sealed class UtcDateTimeConverter() : ValueConverter<DateTime, DateTime>(
+        toDatabase => toDatabase.Kind == DateTimeKind.Local ? toDatabase.ToUniversalTime() : toDatabase,
+        fromDatabase => DateTime.SpecifyKind(fromDatabase, DateTimeKind.Utc));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -59,12 +74,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 resources.ToTable("Resources");
                 resources.WithOwner().HasForeignKey("CharacterId");
                 resources.HasKey(r => r.Id);
+                resources.Property<int>(PositionColumn);
             });
             character.OwnsMany(c => c.Features, features =>
             {
                 features.ToTable("Features");
                 features.WithOwner().HasForeignKey("CharacterId");
                 features.HasKey(f => f.Id);
+                features.Property<int>(PositionColumn);
             });
             character.OwnsMany(c => c.Defenses, defenses =>
             {
@@ -72,6 +89,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 defenses.WithOwner().HasForeignKey("CharacterId");
                 // Ключ из персонажа и типа урона: база сама не даст записать две защиты от огня.
                 defenses.HasKey("CharacterId", nameof(Defense.DamageType));
+                defenses.Property<int>(PositionColumn);
             });
         });
 

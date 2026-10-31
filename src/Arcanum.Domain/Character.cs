@@ -182,4 +182,23 @@ public class Character
 
         return errors;
     }
+
+    /// <summary>
+    /// Проверить заклинания персонажа по справочнику: все известные заклинания существуют, а
+    /// концентрация держится только на заклинании, которое её требует. Отдельно от Validate,
+    /// потому что справочник есть у сервера, а не у самого персонажа.
+    /// </summary>
+    public List<string> ValidateSpells(IReadOnlyDictionary<Guid, Spell> catalog)
+    {
+        var errors = new List<string>();
+
+        if (Spellcasting is not null && Spellcasting.KnownSpellIds.Any(id => !catalog.ContainsKey(id)))
+            errors.Add("Среди известных заклинаний есть такие, которых нет в справочнике.");
+
+        if (Concentration.SpellId is Guid spellId &&
+            catalog.TryGetValue(spellId, out var spell) && !spell.RequiresConcentration)
+            errors.Add($"Заклинание «{spell.Name}» не требует концентрации.");
+
+        return errors;
+    }
 }

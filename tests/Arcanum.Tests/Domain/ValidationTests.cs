@@ -84,3 +84,42 @@ public class ValidationTests
         Assert.NotEmpty(character.Validate());
     }
 }
+
+public class SpellValidationTests
+{
+    private static Dictionary<Guid, Spell> Catalog() => new()
+    {
+        [TestCharacters.Bless] = TestCharacters.BlessSpell(),
+        [TestCharacters.CureWounds] = TestCharacters.CureWoundsSpell(),
+    };
+
+    [Fact]
+    public void KnownSpellsInCatalog_AreValid()
+    {
+        Assert.Empty(TestCharacters.Paladin().ValidateSpells(Catalog()));
+    }
+
+    [Fact]
+    public void UnknownSpell_IsInvalid()
+    {
+        var paladin = TestCharacters.Paladin();
+        paladin.Spellcasting!.KnownSpellIds.Add(Guid.NewGuid());
+        Assert.NotEmpty(paladin.ValidateSpells(Catalog()));
+    }
+
+    [Fact]
+    public void ConcentrationOnSpellWithoutConcentration_IsInvalid()
+    {
+        var paladin = TestCharacters.Paladin();
+        paladin.Concentration.Start(TestCharacters.CureWounds);
+        Assert.Contains(paladin.ValidateSpells(Catalog()), e => e.Contains("Cure Wounds"));
+    }
+
+    [Fact]
+    public void ConcentrationOnConcentrationSpell_IsValid()
+    {
+        var paladin = TestCharacters.Paladin();
+        paladin.Concentration.Start(TestCharacters.Bless);
+        Assert.Empty(paladin.ValidateSpells(Catalog()));
+    }
+}
