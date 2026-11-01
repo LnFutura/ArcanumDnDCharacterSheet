@@ -80,6 +80,17 @@ public class HitPointsTests
     }
 
     [Fact]
+    public void TempAfter_OnlyPredicts()
+    {
+        var hp = Make();
+        hp.SetTemp(8);
+
+        Assert.Equal(8, hp.TempAfter(5));
+        Assert.Equal(12, hp.TempAfter(12));
+        Assert.Equal(8, hp.Temp);
+    }
+
+    [Fact]
     public void SetTemp_NegativeBecomesZero()
     {
         var hp = Make();

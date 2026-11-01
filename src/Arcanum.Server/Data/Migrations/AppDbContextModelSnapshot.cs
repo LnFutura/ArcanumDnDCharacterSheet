@@ -631,6 +631,9 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Property<bool>("BonusActionUsed")
                                 .HasColumnType("INTEGER");
 
+                            b1.Property<bool>("DeathSaveRolled")
+                                .HasColumnType("INTEGER");
+
                             b1.Property<bool>("ReactionUsed")
                                 .HasColumnType("INTEGER");
 

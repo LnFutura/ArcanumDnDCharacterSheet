@@ -167,6 +167,20 @@ public class TurnAndCastTests
     }
 
     [Fact]
+    public void AvailableSlotLevels_SkipsLowerAndEmptyLevels()
+    {
+        var character = TestCharacters.Paladin();
+        character.Spellcasting!.Slot(1)!.Current = 0;
+
+        Assert.Equal([2], character.AvailableSlotLevels(MakeSpell("Action")));
+
+        character.Spellcasting.Slot(1)!.Current = 4;
+        Assert.Equal([1, 2], character.AvailableSlotLevels(MakeSpell("Action")));
+        Assert.Equal([2], character.AvailableSlotLevels(MakeSpell("Action", level: 2)));
+        Assert.Empty(new Character().AvailableSlotLevels(MakeSpell("Action")));
+    }
+
+    [Fact]
     public void CastError_ChangesNothing()
     {
         var spell = MakeSpell("Action", concentration: true);

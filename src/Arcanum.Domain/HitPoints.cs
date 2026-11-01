@@ -23,6 +23,8 @@ public class HitPoints
     // выбирать незачем, поэтому остаётся большее значение.
     public void SetTemp(int amount)
     {
-        Temp = Math.Max(Temp, amount);
+        Temp = TempAfter(amount);
     }
+
+    public int TempAfter(int amount) => Math.Max(Temp, amount);
 }

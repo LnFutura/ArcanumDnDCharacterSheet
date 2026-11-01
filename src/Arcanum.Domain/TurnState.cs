@@ -10,6 +10,9 @@ public class TurnState
     /// <summary>Ячейка на заклинание за этот ход: правила разрешают потратить только одну.</summary>
     public bool SlotSpent { get; set; }
 
+    /// <summary>Спасбросок от смерти этого хода: бросок делается один раз, в начале хода.</summary>
+    public bool DeathSaveRolled { get; set; }
+
     public bool IsUsed(ActionKind kind) => kind switch
     {
         ActionKind.Action => ActionUsed,
@@ -29,6 +32,7 @@ public class TurnState
         BonusActionUsed = false;
         ReactionUsed = false;
         SlotSpent = false;
+        DeathSaveRolled = false;
     }
 
     private void Set(ActionKind kind, bool used)

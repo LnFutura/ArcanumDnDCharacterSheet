@@ -63,9 +63,11 @@ public class Character
     public int SavingThrow(AbilityType ability)
     {
         var score = Abilities.Get(ability);
-        int bonus = SaveBonusAbility is AbilityType source ? Math.Max(1, Abilities.Get(source).Modifier) : 0;
-        return score.Modifier + (score.IsSaveProficient ? ProficiencyBonus : 0) + bonus;
+        return score.Modifier + (score.IsSaveProficient ? ProficiencyBonus : 0) + SaveBonus;
     }
+
+    /// <summary>Прибавка ко всем спасброскам, минимум +1, если она вообще есть.</summary>
+    public int SaveBonus => SaveBonusAbility is AbilityType source ? Math.Max(1, Abilities.Get(source).Modifier) : 0;
 
     /// <summary>Кость, которую эффекты добавляют к спасброскам, например d4 от Благословения.</summary>
     public string? SaveDie => ActiveEffects.Select(e => e.SaveDie).FirstOrDefault(die => die is not null);
@@ -169,6 +171,53 @@ public class Character
         if (!IsDead) return;
         HitPoints.Current = 1;
         DeathSaves.Reset();
+    }
+
+    /// <summary>Почему сейчас нельзя отметить спасбросок от смерти; null — можно.</summary>
+    public string? DeathSaveError() =>
+        HitPoints.Current > 0 ? "Спасброски от смерти нужны только при 0 хитов."
+        : IsDead ? "Персонаж мёртв."
+        : DeathSaves.IsStable ? "Состояние стабильно: спасброски больше не нужны."
+        : Turn.DeathSaveRolled ? "Спасбросок от смерти делается один раз за ход. Следующий — после «Новый ход»."
+        : null;
+
+    /// <summary>
+    /// Отметить бросок этого хода. Ограничен именно бросок, а не число провалов: при выпавшей единице
+    /// их два, а урон при нуле хитов добавляет провалы отдельно. Возвращает текст ошибки или null.
+    /// </summary>
+    public string? RollDeathSave(DeathSaveResult result)
+    {
+        var error = DeathSaveError();
+        if (error is not null) return error;
+
+        Turn.DeathSaveRolled = true;
+        switch (result)
+        {
+            case DeathSaveResult.Success:
+                DeathSaves.AddSuccess();
+                break;
+            case DeathSaveResult.Failure:
+                DeathSaves.AddFailure();
+                break;
+            case DeathSaveResult.RolledOne:
+                DeathSaves.AddFailure();
+                DeathSaves.AddFailure();
+                break;
+            case DeathSaveResult.RolledTwenty:
+                Heal(1);
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(result), result, null);
+        }
+        return null;
+    }
+
+    /// <summary>Снять ошибочно отмеченный кружок. Бросок этого хода снова доступен.</summary>
+    public void UndoDeathSave(bool isSuccess)
+    {
+        if (isSuccess) DeathSaves.Set(DeathSaves.Successes - 1, DeathSaves.Failures);
+        else DeathSaves.Set(DeathSaves.Successes, DeathSaves.Failures - 1);
+        Turn.DeathSaveRolled = false;
     }
 
     // --- Ход и действия ---
@@ -325,6 +374,14 @@ public class Character
     /// <summary>Заряд, который наложит заклинание без ячейки; null — такого заряда сейчас нет.</summary>
     public Resource? FreeCastFor(Spell spell) =>
         Resources.FirstOrDefault(r => r.FreeSpellId == spell.Id && r.Current > 0);
+
+    /// <summary>Уровни ячеек, которыми сейчас можно наложить заклинание.</summary>
+    public List<int> AvailableSlotLevels(Spell spell) =>
+        Spellcasting?.SlotLevels
+            .Where(s => s.Level >= spell.Level && s.Current > 0)
+            .Select(s => s.Level)
+            .Order()
+            .ToList() ?? [];
 
     /// <summary>Почему сейчас нельзя наложить заклинание; null — можно.</summary>
     public string? CastError(Spell spell, int? slotLevel = null, bool useFreeCast = false)
