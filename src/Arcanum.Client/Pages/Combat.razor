@@ -1,0 +1,149 @@
+@page "/"
+@implements IDisposable
+@inject CharacterState State
+
+<PageTitle>Arcanum</PageTitle>
+
+@if (State.Character is { } character)
+{
+    <div class="cc-hdr">
+        <div class="cc-die" title="Уровень"><span>@character.Level</span></div>
+        <div class="cc-hdr-meta">
+            <div class="hdr-name">@character.Name</div>
+            <div class="cc-hdr-sub">@Subtitle(character)</div>
+        </div>
+        <div class="rest-btn edit-btn @(_restOpen ? "on" : "")" role="button" title="Отдых" @onclick="() => _restOpen = !_restOpen">
+            <span class="ico-pen">☾</span>
+        </div>
+    </div>
+
+    <div class="body scroll">
+        @if (State.SaveError is { } saveError)
+        {
+            <div class="cc-save-error">@saveError</div>
+        }
+        @if (_restOpen)
+        {
+            <RestPanel OnShortRest="ShortRest" OnLongRest="LongRest" />
+        }
+        <CharacterCard Character="character" OnSay="Say" OnConcentrationCheck="AskConcentration" />
+        <CombatActions Character="character" OnSay="Say" />
+    </div>
+
+    @if (_toast is not null)
+    {
+        <CombatToast Text="@_toast" AsksConcentration="_toastAsksConcentration" OnClose="CloseToast"
+                     OnConcentrationKept="CloseToast" OnConcentrationLost="LoseConcentration" />
+    }
+}
+else
+{
+    <div class="body scroll">
+        <div class="cc-message">
+            @if (State.LoadError is { } error)
+            {
+                <p>@error</p>
+                <span class="ac-go" @onclick="State.LoadAsync">Повторить</span>
+            }
+            else if (State.IsLoading)
+            {
+                <p>Загрузка…</p>
+            }
+            else
+            {
+                <p>Персонажей пока нет.</p>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(4.5);
+
+    private bool _restOpen;
+    private string? _toast;
+    private bool _toastAsksConcentration;
+    private CancellationTokenSource? _toastTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += StateHasChanged;
+        if (State.Character is null)
+        {
+            await State.LoadAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        State.Changed -= StateHasChanged;
+        _toastTimer?.Cancel();
+    }
+
+    private static string Subtitle(Character character) =>
+        string.Join(" · ", new[] { character.Species, character.CharacterClass, character.Subclass }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
+
+    private void Say(string text)
+    {
+        ShowToast(text, asksConcentration: false);
+        _toastTimer = new CancellationTokenSource();
+        _ = HideToastLaterAsync(_toastTimer.Token);
+    }
+
+    // Игрок в это время бросает кубик: сообщение ждёт ответа и само не исчезает.
+    private void AskConcentration(string text) => ShowToast(text, asksConcentration: true);
+
+    private void ShowToast(string text, bool asksConcentration)
+    {
+        _toastTimer?.Cancel();
+        _toast = text;
+        _toastAsksConcentration = asksConcentration;
+    }
+
+    private async Task HideToastLaterAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            await Task.Delay(ToastDuration, cancellation);
+            CloseToast();
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+            // Сообщение заменили новым, оно закроется по своему таймеру.
+        }
+    }
+
+    private void CloseToast()
+    {
+        _toastTimer?.Cancel();
+        _toast = null;
+        _toastAsksConcentration = false;
+    }
+
+    private void LoseConcentration()
+    {
+        var name = State.Character?.Concentration.SpellId is Guid id && State.Spells.TryGetValue(id, out var spell)
+            ? SpellTexts.For(spell).Name
+            : null;
+        State.Apply(c => c.DropConcentration());
+        Say($"Концентрация потеряна — «{name}» спадает");
+    }
+
+    private void ShortRest()
+    {
+        var error = State.TryApply(c => c.ShortRest());
+        _restOpen = false;
+        Say(error ?? "Короткий отдых: заряды восстановлены, короткие эффекты закончились");
+    }
+
+    private void LongRest()
+    {
+        var error = State.TryApply(c => c.LongRest());
+        _restOpen = false;
+        Say(error ?? (State.Character is { GainsInspirationOnLongRest: true }
+            ? "Длинный отдых: всё восстановлено, получено Героическое вдохновение"
+            : "Длинный отдых: всё восстановлено"));
+    }
+}
