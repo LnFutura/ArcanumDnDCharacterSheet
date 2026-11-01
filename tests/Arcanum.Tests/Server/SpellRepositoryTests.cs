@@ -26,7 +26,7 @@ public class SpellRepositoryTests : IDisposable
         using var _ = TakeContext(out var repository);
         var spells = await repository.GetAllAsync();
         {
-            Assert.Equal(319, spells.Count);
+            Assert.Equal(339, spells.Count);
             Assert.Equal(spells.OrderBy(s => s.Level).ThenBy(s => s.Name).Select(s => s.Id), spells.Select(s => s.Id));
         }
     }
@@ -49,7 +49,7 @@ public class SpellRepositoryTests : IDisposable
         using var _ = TakeContext(out var repository);
         var cantrips = await repository.GetAllAsync(level: 0);
         {
-            Assert.Equal(24, cantrips.Count);
+            Assert.Equal(27, cantrips.Count);
             Assert.All(cantrips, s => Assert.Equal(0, s.Level));
         }
     }

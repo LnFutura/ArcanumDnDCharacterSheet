@@ -20,12 +20,17 @@ public class CharacterRepository(AppDbContext db)
     public async Task<Character?> GetByIdAsync(Guid id)
     {
         // Без AsNoTracking: служебный столбец позиции виден только у отслеживаемых объектов.
-        var character = await db.Characters.FirstOrDefaultAsync(c => c.Id == id);
+        // Отдельный запрос на каждую коллекцию: одним запросом строки всех частей перемножились бы.
+        var character = await db.Characters.AsSplitQuery().FirstOrDefaultAsync(c => c.Id == id);
         if (character is null) return null;
 
         character.Resources = InSavedOrder(character.Resources);
         character.Features = InSavedOrder(character.Features);
         character.Defenses = InSavedOrder(character.Defenses);
+        character.ArmorParts = InSavedOrder(character.ArmorParts);
+        character.Weapons = InSavedOrder(character.Weapons);
+        character.SpecialActions = InSavedOrder(character.SpecialActions);
+        character.ActiveEffects = InSavedOrder(character.ActiveEffects);
         character.Spellcasting?.SlotLevels.Sort((a, b) => a.Level.CompareTo(b.Level));
 
         // Отпустить объекты: дальше в этом же запросе персонажа могут сохранить заново.
@@ -47,6 +52,10 @@ public class CharacterRepository(AppDbContext db)
         RememberOrder(character.Resources);
         RememberOrder(character.Features);
         RememberOrder(character.Defenses);
+        RememberOrder(character.ArmorParts);
+        RememberOrder(character.Weapons);
+        RememberOrder(character.SpecialActions);
+        RememberOrder(character.ActiveEffects);
         await db.SaveChangesAsync();
 
         await transaction.CommitAsync();

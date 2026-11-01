@@ -4,5 +4,9 @@ namespace Arcanum.Domain;
 public enum RechargeType
 {
     ShortRest,
+
+    /// <summary>Короткий отдых возвращает один заряд, долгий все: так восстанавливается Божественный канал.</summary>
+    OneOnShortRest,
+
     LongRest,
 }

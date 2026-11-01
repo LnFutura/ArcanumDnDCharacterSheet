@@ -19,9 +19,10 @@ public class HitPoints
         Current = Math.Min(Max, Current + Math.Max(0, amount));
     }
 
-    // Временные хиты не складываются: по правилам игрок оставляет большее значение сам.
+    // Временные хиты не складываются. Правила дают выбор между старыми и новыми, но меньшие
+    // выбирать незачем, поэтому остаётся большее значение.
     public void SetTemp(int amount)
     {
-        Temp = Math.Max(0, amount);
+        Temp = Math.Max(Temp, amount);
     }
 }

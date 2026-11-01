@@ -54,6 +54,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             character.OwnsOne(c => c.HitPoints);
             character.OwnsOne(c => c.DeathSaves);
             character.OwnsOne(c => c.Concentration);
+            character.OwnsOne(c => c.Turn);
 
             // Колдовство есть не у всех; его ячейки — отдельная таблица, уровень уникален у персонажа.
             character.OwnsOne(c => c.Spellcasting, spellcasting =>
@@ -89,6 +90,34 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 // Ключ из персонажа и типа урона: база сама не даст записать две защиты от огня.
                 defenses.HasKey("CharacterId", nameof(Defense.DamageType));
                 defenses.Property<int>(PositionColumn);
+            });
+            character.OwnsMany(c => c.ArmorParts, parts =>
+            {
+                parts.ToTable("ArmorParts");
+                parts.WithOwner().HasForeignKey("CharacterId");
+                parts.HasKey(p => p.Id);
+                parts.Property<int>(PositionColumn);
+            });
+            character.OwnsMany(c => c.Weapons, weapons =>
+            {
+                weapons.ToTable("Weapons");
+                weapons.WithOwner().HasForeignKey("CharacterId");
+                weapons.HasKey(w => w.Id);
+                weapons.Property<int>(PositionColumn);
+            });
+            character.OwnsMany(c => c.SpecialActions, actions =>
+            {
+                actions.ToTable("SpecialActions");
+                actions.WithOwner().HasForeignKey("CharacterId");
+                actions.HasKey(a => a.Id);
+                actions.Property<int>(PositionColumn);
+            });
+            character.OwnsMany(c => c.ActiveEffects, effects =>
+            {
+                effects.ToTable("ActiveEffects");
+                effects.WithOwner().HasForeignKey("CharacterId");
+                effects.HasKey(e => e.Id);
+                effects.Property<int>(PositionColumn);
             });
         });
 

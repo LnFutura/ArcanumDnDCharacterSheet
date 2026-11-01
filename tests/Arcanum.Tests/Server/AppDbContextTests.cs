@@ -32,8 +32,14 @@ public class AppDbContextTests
             Assert.Equal(original.Spellcasting!.KnownSpellIds, loaded.Spellcasting.KnownSpellIds);
             Assert.Equal(2, loaded.Spellcasting.SlotLevels.Count);
             Assert.Equal(3, loaded.Spellcasting.Slot(1)!.Current);
-            Assert.Equal(2, loaded.Resources.Count);
-            Assert.Equal(5, loaded.Features.Count);
+            Assert.Equal(3, loaded.Resources.Count);
+            Assert.Equal(4, loaded.Features.Count);
+            Assert.Equal(18, loaded.ArmorClass);
+            Assert.Equal(2, loaded.Weapons.Count);
+            Assert.Equal(3, loaded.SpecialActions.Count);
+            Assert.Equal(AbilityType.Charisma, loaded.SaveBonusAbility);
+            Assert.True(loaded.HasHeroicInspiration);
+            Assert.Equal(Spell.SrdId("divine-smite"), loaded.Resources.Single(r => r.Name == "Кара паладина").FreeSpellId);
             Assert.Contains(loaded.Defenses, d => d.DamageType == DamageType.Cold && d.Relation == DamageRelation.Vulnerable);
 
             // Производные значения считаются из загруженной базы так же, как из исходной.

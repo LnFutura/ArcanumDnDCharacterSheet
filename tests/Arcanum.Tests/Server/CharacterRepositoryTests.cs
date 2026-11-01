@@ -57,8 +57,8 @@ public class CharacterRepositoryTests : IDisposable
             var loaded = await repository.GetByIdAsync(aldric.Id);
             Assert.Equal(aldric.HitPoints.Current, loaded!.HitPoints.Current);
             Assert.Equal(2, loaded.Defenses.Count);
-            Assert.Equal(4, loaded.Features.Count);
-            Assert.Equal(0, loaded.Resources.Single(r => r.Name == "Божественный канал").Current);
+            Assert.Equal(3, loaded.Features.Count);
+            Assert.Equal(1, loaded.Resources.Single(r => r.Name == "Божественный канал").Current);
         }
     }
 

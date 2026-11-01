@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Arcanum.Domain;
 
@@ -19,7 +20,47 @@ public class Spell
     public string Description { get; set; } = "";
     public SpellSource Source { get; set; } = SpellSource.Custom;
 
+    // Прибавки на время действия заклинания: из текста справочника их не извлечь, поэтому они заданы данными.
+    public int ArmorClassBonus { get; set; }
+    public string? AttackDie { get; set; }
+    public string? SaveDie { get; set; }
+
     public bool IsCantrip => Level == 0;
+
+    public bool HasBonus => ArmorClassBonus != 0 || AttackDie is not null || SaveDie is not null;
+
+    /// <summary>Что тратится на наложение; null — накладывается дольше хода и в бою не применяется.</summary>
+    public ActionKind? CastingAction =>
+        CastingTime.StartsWith("Bonus Action", StringComparison.OrdinalIgnoreCase) ? ActionKind.BonusAction
+        : CastingTime.StartsWith("Reaction", StringComparison.OrdinalIgnoreCase) ? ActionKind.Reaction
+        : CastingTime.StartsWith("Action", StringComparison.OrdinalIgnoreCase) ? ActionKind.Action
+        : null;
+
+    /// <summary>Длительность из текста справочника; null — неопределённая, например «Until dispelled».</summary>
+    public int? DurationMinutes
+    {
+        get
+        {
+            if (Duration.StartsWith("Instantaneous", StringComparison.OrdinalIgnoreCase)) return 0;
+
+            var match = DurationPattern.Match(Duration);
+            if (!match.Success) return null;
+
+            int count = int.Parse(match.Groups[1].Value);
+            return match.Groups[2].Value.ToLowerInvariant() switch
+            {
+                "round" => count / RoundsPerMinute,
+                "minute" => count,
+                "hour" => count * 60,
+                "day" => count * 60 * 24,
+                _ => null,
+            };
+        }
+    }
+
+    private const int RoundsPerMinute = 10;
+
+    private static readonly Regex DurationPattern = new(@"(\d+)\s*(round|minute|hour|day)", RegexOptions.IgnoreCase);
 
     public List<string> Validate()
     {

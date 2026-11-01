@@ -68,12 +68,15 @@ public class HitPointsTests
     }
 
     [Fact]
-    public void SetTemp_ReplacesInsteadOfAdding()
+    public void SetTemp_KeepsLargerInsteadOfAdding()
     {
         var hp = Make();
         hp.SetTemp(8);
         hp.SetTemp(5);
-        Assert.Equal(5, hp.Temp);
+        Assert.Equal(8, hp.Temp);
+
+        hp.SetTemp(12);
+        Assert.Equal(12, hp.Temp);
     }
 
     [Fact]

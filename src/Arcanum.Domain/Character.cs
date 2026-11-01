@@ -8,16 +8,27 @@ public class Character
 {
     public const int MinLevel = 1;
     public const int MaxLevel = 20;
+    public const int ShortRestMinutes = 60;
+
+    private const string NeedsHitPointToRest = "Чтобы начать отдых, нужен хотя бы 1 хит.";
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
-    public string Race { get; set; } = "";
+    public string Species { get; set; } = "";
     public string CharacterClass { get; set; } = "";
     public string? Subclass { get; set; }
     public int Level { get; set; } = MinLevel;
     public int HitDie { get; set; } = 8;
-    public int ArmorClass { get; set; } = 10;
     public int Speed { get; set; } = 30;
+    public int AttacksPerAction { get; set; } = 1;
+
+    /// <summary>Характеристика, модификатор которой прибавляется ко всем спасброскам, как у Ауры защиты.</summary>
+    public AbilityType? SaveBonusAbility { get; set; }
+
+    public bool HasHeroicInspiration { get; set; }
+
+    /// <summary>Получает вдохновение после каждого долгого отдыха, как человек.</summary>
+    public bool GainsInspirationOnLongRest { get; set; }
 
     // Время последней правки в UTC: при синхронизации побеждает более поздняя копия.
     public DateTime UpdatedAt { get; set; }
@@ -26,10 +37,15 @@ public class Character
     public HitPoints HitPoints { get; set; } = new();
     public DeathSaves DeathSaves { get; set; } = new();
     public Concentration Concentration { get; set; } = new();
+    public TurnState Turn { get; set; } = new();
     public Spellcasting? Spellcasting { get; set; }
     public List<Resource> Resources { get; set; } = [];
     public List<Feature> Features { get; set; } = [];
     public List<Defense> Defenses { get; set; } = [];
+    public List<ArmorPart> ArmorParts { get; set; } = [];
+    public List<Weapon> Weapons { get; set; } = [];
+    public List<SpecialAction> SpecialActions { get; set; } = [];
+    public List<ActiveEffect> ActiveEffects { get; set; } = [];
 
     // --- Производные значения: не хранятся, считаются из базы ---
 
@@ -38,11 +54,33 @@ public class Character
 
     public int Initiative => Abilities.Dexterity.Modifier;
 
+    /// <summary>Класс брони без эффектов. Без слагаемых действует правило для бездоспешного: 10 + Ловкость.</summary>
+    public int BaseArmorClass =>
+        ArmorParts.Count > 0 ? ArmorParts.Sum(p => p.Value) : 10 + Abilities.Dexterity.Modifier;
+
+    public int ArmorClass => BaseArmorClass + ActiveEffects.Sum(e => e.ArmorClassBonus);
+
     public int SavingThrow(AbilityType ability)
     {
         var score = Abilities.Get(ability);
-        return score.Modifier + (score.IsSaveProficient ? ProficiencyBonus : 0);
+        int bonus = SaveBonusAbility is AbilityType source ? Math.Max(1, Abilities.Get(source).Modifier) : 0;
+        return score.Modifier + (score.IsSaveProficient ? ProficiencyBonus : 0) + bonus;
     }
+
+    /// <summary>Кость, которую эффекты добавляют к спасброскам, например d4 от Благословения.</summary>
+    public string? SaveDie => ActiveEffects.Select(e => e.SaveDie).FirstOrDefault(die => die is not null);
+
+    /// <summary>Кость, которую эффекты добавляют к броскам атаки.</summary>
+    public string? AttackDie => ActiveEffects.Select(e => e.AttackDie).FirstOrDefault(die => die is not null);
+
+    public int AttackBonus(Weapon weapon) =>
+        Abilities.Get(weapon.Ability).Modifier
+        + (weapon.IsProficient ? ProficiencyBonus : 0)
+        + (weapon.IsMelee ? ActiveEffects.Sum(e => e.MeleeAttackBonus) : 0);
+
+    public int DamageBonus(Weapon weapon) => Abilities.Get(weapon.Ability).Modifier;
+
+    public bool IsDead => HitPoints.Current == 0 && DeathSaves.Failures >= DeathSaves.Limit;
 
     /// <summary>Сложность спасброска от заклинаний: 8 + мастерство + модификатор заклинательной характеристики.</summary>
     public int? SpellSaveDc => Spellcasting is null ? null : 8 + SpellAttackBonus;
@@ -52,26 +90,183 @@ public class Character
 
     // --- Хиты ---
 
-    /// <summary>Нанести урон с учётом защиты от его типа; дальше хиты сами списывают временные первыми.</summary>
-    public void TakeDamage(int amount, DamageType? type = null)
+    /// <summary>Что сделает удар, без изменения персонажа. Этот же расчёт применяет TakeDamage.</summary>
+    public DamageOutcome PreviewDamage(int amount, DamageType? type = null, bool isCritical = false)
     {
-        int damage = Math.Max(0, amount);
         var defense = type is null ? null : Defenses.FirstOrDefault(d => d.DamageType == type);
+        int taken = Math.Max(0, amount);
         if (defense is not null)
         {
-            damage = defense.Apply(damage);
+            taken = defense.Apply(taken);
         }
-        HitPoints.TakeDamage(damage);
+
+        var after = new HitPoints { Current = HitPoints.Current, Max = HitPoints.Max, Temp = HitPoints.Temp };
+        after.TakeDamage(taken);
+
+        int absorbed = HitPoints.Temp - after.Temp;
+        int leftover = taken - absorbed;
+        bool wasDown = HitPoints.Current == 0;
+
+        // Смерть считается по урону, дошедшему до хитов. Провал при нуле хитов — по любому урону:
+        // поглощённый временными хитами всё равно получен, как и для проверки концентрации.
+        bool isFatal = wasDown
+            ? leftover >= HitPoints.Max
+            : after.Current == 0 && leftover - HitPoints.Current >= HitPoints.Max;
+        int failures = wasDown && taken > 0 && !isFatal ? (isCritical ? 2 : 1) : 0;
+
+        bool concentrating = Concentration.IsActive;
+        bool endsConcentration = concentrating && after.Current == 0;
+        int? concentrationDc = concentrating && taken > 0 && !endsConcentration ? Concentration.SaveDc(taken) : null;
+
+        return new DamageOutcome(taken, defense?.Relation, absorbed, after.Current, after.Temp,
+            failures, isFatal, concentrationDc, endsConcentration);
     }
 
-    /// <summary>Лечение. Подъём с нуля возвращает сознание, поэтому спасброски от смерти сбрасываются.</summary>
-    public void Heal(int amount)
+    /// <summary>Нанести урон с учётом защит, временных хитов, спасбросков от смерти и концентрации.</summary>
+    public DamageOutcome TakeDamage(int amount, DamageType? type = null, bool isCritical = false)
     {
+        var outcome = PreviewDamage(amount, type, isCritical);
+
+        HitPoints.Current = outcome.HitPointsAfter;
+        HitPoints.Temp = outcome.TempAfter;
+        if (outcome.DeathFailures > 0)
+        {
+            DeathSaves.AddDamageFailures(outcome.DeathFailures);
+        }
+        if (outcome.IsFatal)
+        {
+            DeathSaves.MarkDead();
+        }
+        if (outcome.EndsConcentration)
+        {
+            DropConcentration();
+        }
+        return outcome;
+    }
+
+    /// <summary>Сколько хитов вернёт лечение. Мёртвого обычное лечение не поднимает.</summary>
+    public int PreviewHeal(int amount) =>
+        IsDead ? 0 : Math.Min(HitPoints.Max - HitPoints.Current, Math.Max(0, amount));
+
+    /// <summary>Лечение. Подъём с нуля возвращает сознание, поэтому спасброски от смерти сбрасываются.</summary>
+    public int Heal(int amount)
+    {
+        int gained = PreviewHeal(amount);
+        if (gained == 0) return 0;
+
         bool wasDown = HitPoints.Current == 0;
-        HitPoints.Heal(amount);
-        if (wasDown && HitPoints.Current > 0)
+        HitPoints.Heal(gained);
+        if (wasDown)
         {
             DeathSaves.Reset();
+        }
+        return gained;
+    }
+
+    /// <summary>Вернуть мёртвого к жизни с 1 хитом: так работают заклинания воскрешения из SRD.</summary>
+    public void Revive()
+    {
+        if (!IsDead) return;
+        HitPoints.Current = 1;
+        DeathSaves.Reset();
+    }
+
+    // --- Ход и действия ---
+
+    public void NewTurn() => Turn.Reset();
+
+    /// <summary>Почему сейчас нельзя атаковать; null — можно.</summary>
+    public string? AttackError(ActionKind kind = ActionKind.Action) =>
+        HitPoints.Current == 0 ? "Без сознания нельзя действовать."
+        : Turn.IsUsed(kind) ? "Это действие в этот ход уже потрачено."
+        : null;
+
+    /// <summary>Атака тратит действие или реакцию. Возвращает текст ошибки или null.</summary>
+    public string? Attack(ActionKind kind = ActionKind.Action)
+    {
+        var error = AttackError(kind);
+        if (error is not null) return error;
+
+        Turn.Use(kind);
+        return null;
+    }
+
+    /// <summary>Почему сейчас нельзя применить особое действие; null — можно.</summary>
+    public string? SpecialActionError(SpecialAction action, int? amount = null)
+    {
+        if (HitPoints.Current == 0) return "Без сознания нельзя действовать.";
+        if (action.Kind is ActionKind kind && Turn.IsUsed(kind)) return "Это действие в этот ход уже потрачено.";
+
+        var resource = action.ResourceId is Guid id ? Resource(id) : null;
+        if (action.ResourceId is not null && resource is null) return "Ресурс этого действия не найден.";
+
+        if (action.IsHealing)
+        {
+            if (resource is null) return "Лечению нужен запас.";
+            if (HealingFromResource(resource, amount) <= 0) return "Лечить нечем: запас пуст или хиты полные.";
+        }
+        else if (resource is not null && resource.Current < action.Cost)
+        {
+            return $"Не хватает: {resource.Name}.";
+        }
+
+        if (action.EffectMinutes is not null && ActiveEffects.Any(e => e.SourceId == action.Id))
+            return "Этот эффект уже действует.";
+        return null;
+    }
+
+    /// <summary>Применить особое действие. Возвращает текст ошибки или null.</summary>
+    public string? UseSpecialAction(SpecialAction action, int? amount = null)
+    {
+        var error = SpecialActionError(action, amount);
+        if (error is not null) return error;
+
+        var resource = action.ResourceId is Guid id ? Resource(id) : null;
+        if (action.IsHealing)
+        {
+            int healed = HealingFromResource(resource!, amount);
+            resource!.Use(healed);
+            Heal(healed);
+        }
+        else
+        {
+            resource?.Use(action.Cost);
+        }
+
+        if (action.Kind is ActionKind kind) Turn.Use(kind);
+
+        if (action.EffectMinutes is int minutes)
+        {
+            ActiveEffects.Add(new ActiveEffect
+            {
+                Name = action.Name,
+                Description = action.Description,
+                SourceId = action.Id,
+                DurationMinutes = minutes,
+                MeleeAttackBonus = action.MeleeBonusAbility is AbilityType ability
+                    ? Math.Max(1, Abilities.Get(ability).Modifier)
+                    : 0,
+            });
+        }
+        return null;
+    }
+
+    private int HealingFromResource(Resource resource, int? amount) =>
+        Math.Min(amount ?? 1, Math.Min(resource.Current, HitPoints.Max - HitPoints.Current));
+
+    /// <summary>Снять эффект. Эффект концентрации снимается вместе с самой концентрацией.</summary>
+    public void EndEffect(Guid effectId)
+    {
+        var effect = ActiveEffects.FirstOrDefault(e => e.Id == effectId);
+        if (effect is null) return;
+
+        if (effect.IsConcentration)
+        {
+            DropConcentration();
+        }
+        else
+        {
+            ActiveEffects.Remove(effect);
         }
     }
 
@@ -79,17 +274,34 @@ public class Character
 
     public Resource? Resource(Guid id) => Resources.FirstOrDefault(r => r.Id == id);
 
-    public void ShortRest()
+    /// <summary>Отдых длится час. Возвращает текст ошибки или null.</summary>
+    public string? ShortRest()
     {
-        foreach (var resource in Resources.Where(r => r.Recharge == RechargeType.ShortRest))
+        if (HitPoints.Current == 0) return NeedsHitPointToRest;
+
+        foreach (var resource in Resources)
         {
-            resource.RestoreAll();
+            if (resource.Recharge == RechargeType.ShortRest) resource.RestoreAll();
+            else if (resource.Recharge == RechargeType.OneOnShortRest) resource.Restore();
         }
+
+        if (ActiveEffects.Any(e => e.IsConcentration && e.EndsOnShortRest))
+        {
+            DropConcentration();
+        }
+        ActiveEffects.RemoveAll(e => e.EndsOnShortRest);
+        Turn.Reset();
+        return null;
     }
 
-    /// <summary>Долгий отдых включает короткий: восстанавливается всё, концентрация и спасброски сбрасываются.</summary>
-    public void LongRest()
+    /// <summary>
+    /// Долгий отдых включает короткий: восстанавливается всё, эффекты и концентрация заканчиваются,
+    /// спасброски сбрасываются. Возвращает текст ошибки или null.
+    /// </summary>
+    public string? LongRest()
     {
+        if (HitPoints.Current == 0) return NeedsHitPointToRest;
+
         HitPoints.Current = HitPoints.Max;
         HitPoints.Temp = 0;
         Spellcasting?.RestoreAllSlots();
@@ -97,36 +309,104 @@ public class Character
         {
             resource.RestoreAll();
         }
-        Concentration.Stop();
+        DropConcentration();
+        ActiveEffects.Clear();
         DeathSaves.Reset();
+        Turn.Reset();
+        if (GainsInspirationOnLongRest)
+        {
+            HasHeroicInspiration = true;
+        }
+        return null;
     }
 
     // --- Заклинания ---
 
-    /// <summary>
-    /// Наложить заклинание. Заговор ячейку не тратит; остальные тратят ячейку уровня не ниже уровня
-    /// заклинания. Заклинание с концентрацией становится новым предметом концентрации.
-    /// Возвращает текст ошибки или null, если заклинание наложено.
-    /// </summary>
-    public string? Cast(Spell spell, int? slotLevel = null)
+    /// <summary>Заряд, который наложит заклинание без ячейки; null — такого заряда сейчас нет.</summary>
+    public Resource? FreeCastFor(Spell spell) =>
+        Resources.FirstOrDefault(r => r.FreeSpellId == spell.Id && r.Current > 0);
+
+    /// <summary>Почему сейчас нельзя наложить заклинание; null — можно.</summary>
+    public string? CastError(Spell spell, int? slotLevel = null, bool useFreeCast = false)
     {
         if (Spellcasting is null) return "Персонаж не владеет колдовством.";
         if (!Spellcasting.KnownSpellIds.Contains(spell.Id)) return "Персонаж не знает этого заклинания.";
+        if (HitPoints.Current == 0) return "Без сознания нельзя действовать.";
 
+        var action = spell.CastingAction;
+        if (action is ActionKind kind && Turn.IsUsed(kind)) return "Это действие в этот ход уже потрачено.";
+
+        if (spell.IsCantrip) return null;
+        if (useFreeCast) return FreeCastFor(spell) is null ? "Нет бесплатного наложения этого заклинания." : null;
+
+        if (CountsTowardSlotLimit(action) && Turn.SlotSpent) return "За ход можно потратить только одну ячейку на заклинание.";
+
+        int level = slotLevel ?? spell.Level;
+        if (level < spell.Level) return "Ячейка ниже уровня заклинания.";
+        if (Spellcasting.Slot(level) is not { Current: > 0 }) return "Нет свободных ячеек этого уровня.";
+        return null;
+    }
+
+    /// <summary>
+    /// Наложить заклинание. Заговор ячейку не тратит; остальные тратят ячейку уровня не ниже уровня
+    /// заклинания или заряд бесплатного наложения. Заклинание с концентрацией становится новым
+    /// предметом концентрации. Возвращает текст ошибки или null, если заклинание наложено.
+    /// </summary>
+    public string? Cast(Spell spell, int? slotLevel = null, bool useFreeCast = false)
+    {
+        var error = CastError(spell, slotLevel, useFreeCast);
+        if (error is not null) return error;
+
+        var action = spell.CastingAction;
         if (!spell.IsCantrip)
         {
-            int level = slotLevel ?? spell.Level;
-            if (level < spell.Level) return "Ячейка ниже уровня заклинания.";
-            if (!Spellcasting.SpendSlot(level)) return "Нет свободных ячеек этого уровня.";
+            if (useFreeCast)
+            {
+                FreeCastFor(spell)!.Use();
+            }
+            else
+            {
+                Spellcasting!.SpendSlot(slotLevel ?? spell.Level);
+                if (CountsTowardSlotLimit(action)) Turn.SlotSpent = true;
+            }
         }
+        if (action is ActionKind kind) Turn.Use(kind);
 
         // Новое заклинание с концентрацией прерывает предыдущее: держать два одновременно нельзя.
         if (spell.RequiresConcentration)
         {
+            DropConcentration();
             Concentration.Start(spell.Id);
+        }
+        if (spell.RequiresConcentration || spell.HasBonus)
+        {
+            ActiveEffects.RemoveAll(e => e.SourceId == spell.Id);
+            ActiveEffects.Add(new ActiveEffect
+            {
+                Name = spell.Name,
+                Description = spell.Description,
+                SourceId = spell.Id,
+                IsConcentration = spell.RequiresConcentration,
+                DurationMinutes = spell.DurationMinutes,
+                ArmorClassBonus = spell.ArmorClassBonus,
+                AttackDie = spell.AttackDie,
+                SaveDie = spell.SaveDie,
+            });
         }
         return null;
     }
+
+    /// <summary>Снять концентрацию вместе с эффектами, которые на ней держатся.</summary>
+    public void DropConcentration()
+    {
+        Concentration.Stop();
+        ActiveEffects.RemoveAll(e => e.IsConcentration);
+    }
+
+    // Ограничение действует в пределах одного хода, а реакция обычно приходится на чужой ход,
+    // сброс же происходит только в начале своего. Поэтому реакции под ограничение не подпадают.
+    private static bool CountsTowardSlotLimit(ActionKind? action) =>
+        action is ActionKind.Action or ActionKind.BonusAction;
 
     // --- Допустимость ---
 
@@ -163,6 +443,22 @@ public class Character
 
         if (Defenses.GroupBy(d => d.DamageType).Any(g => g.Count() > 1))
             errors.Add("На один тип урона допускается только одна защита.");
+
+        if (AttacksPerAction < 1) errors.Add("Атак за действие должно быть не меньше одной.");
+        if (ArmorParts.Any(p => string.IsNullOrWhiteSpace(p.Name))) errors.Add("У слагаемого класса брони должно быть название.");
+        if (Weapons.Any(w => string.IsNullOrWhiteSpace(w.Name))) errors.Add("У оружия должно быть название.");
+        if (ActiveEffects.Any(e => string.IsNullOrWhiteSpace(e.Name))) errors.Add("У эффекта должно быть название.");
+
+        foreach (var action in SpecialActions)
+        {
+            if (string.IsNullOrWhiteSpace(action.Name)) errors.Add("У особого действия должно быть название.");
+            if (action.Cost < 0) errors.Add($"Действие «{action.Name}»: стоимость не может быть отрицательной.");
+            if (action.ResourceId is Guid id && Resource(id) is null)
+                errors.Add($"Действие «{action.Name}» ссылается на ресурс, которого нет.");
+        }
+
+        if (Resources.Any(r => r.FreeSpellId is Guid id && (Spellcasting is null || !Spellcasting.KnownSpellIds.Contains(id))))
+            errors.Add("Ресурс накладывает заклинание, которого персонаж не знает.");
 
         if (Spellcasting is not null)
         {

@@ -13,6 +13,9 @@ public class Resource
     public AbilityType? SaveAbility { get; set; }
     public int? SaveDc { get; set; }
 
+    /// <summary>Заклинание, которое этот заряд накладывает без ячейки, как Кара паладина.</summary>
+    public Guid? FreeSpellId { get; set; }
+
     public void Use(int amount = 1)
     {
         Current = Math.Clamp(Current - amount, 0, Max);

@@ -41,7 +41,10 @@ public class CharacterEndpointsTests : IDisposable
 
         var loaded = await _client.GetFromJsonAsync<Character>($"/api/characters/{aldric.Id}", ApiFactory.Json);
         Assert.Equal("Сэр Алдрик Вейн", loaded!.Name);
-        Assert.Equal(5, loaded.Features.Count);
+        Assert.Equal(4, loaded.Features.Count);
+        Assert.Equal(ActionKind.BonusAction, loaded.SpecialActions.Single(a => a.Name == "Наложение рук").Kind);
+        Assert.Null(loaded.SpecialActions.Single(a => a.Name == "Священное оружие").Kind);
+        Assert.Equal(18, loaded.ArmorClass);
         Assert.Equal(DamageRelation.Vulnerable, loaded.Defenses.Single(d => d.DamageType == DamageType.Cold).Relation);
         Assert.Equal(14, loaded.SpellSaveDc);
     }

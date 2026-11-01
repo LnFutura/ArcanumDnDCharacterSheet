@@ -12,6 +12,18 @@ public class DeathSaves
 
     public void AddFailure() => Failures = Math.Min(Limit, Failures + 1);
 
+    public bool IsStable => Successes == Limit;
+
+    /// <summary>Провалы от урона при нуле хитов. Урон снимает стабильность, и счёт начинается заново.</summary>
+    public void AddDamageFailures(int count)
+    {
+        if (IsStable) Reset();
+        Failures = Math.Min(Limit, Failures + count);
+    }
+
+    /// <summary>Смерть без спасбросков приравнена к трём провалам: отдельное состояние не нужно.</summary>
+    public void MarkDead() => Failures = Limit;
+
     /// <summary>Задать точные значения, например по клику на кружок на экране.</summary>
     public void Set(int successes, int failures)
     {

@@ -14,11 +14,11 @@ public static class TestCharacters
     public static Character Paladin() => new()
     {
         Name = "Тестовый Паладин",
-        Race = "Драконорождённый",
+        Species = "Драконорождённый",
         CharacterClass = "Паладин",
         Level = 5,
         HitDie = 10,
-        ArmorClass = 18,
+        ArmorParts = [new() { Name = "Латы", Value = 18 }],
         Speed = 30,
         Abilities = new Abilities
         {

@@ -23,12 +23,18 @@ namespace Arcanum.Server.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
-                    b.Property<int>("ArmorClass")
+                    b.Property<int>("AttacksPerAction")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("CharacterClass")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("GainsInspirationOnLongRest")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("HasHeroicInspiration")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int>("HitDie")
                         .HasColumnType("INTEGER");
@@ -40,7 +46,10 @@ namespace Arcanum.Server.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("Race")
+                    b.Property<string>("SaveBonusAbility")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Species")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
@@ -62,6 +71,12 @@ namespace Arcanum.Server.Data.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ArmorClassBonus")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AttackDie")
                         .HasColumnType("TEXT");
 
                     b.Property<string>("CastingTime")
@@ -96,6 +111,9 @@ namespace Arcanum.Server.Data.Migrations
 
                     b.Property<bool>("RequiresConcentration")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("SaveDie")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("School")
                         .IsRequired()
@@ -259,6 +277,86 @@ namespace Arcanum.Server.Data.Migrations
                                 .IsRequired();
                         });
 
+                    b.OwnsMany("Arcanum.Domain.ActiveEffect", "ActiveEffects", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("ArmorClassBonus")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("AttackDie")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Description")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int?>("DurationMinutes")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("IsConcentration")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("MeleeAttackBonus")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("SaveDie")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid?>("SourceId")
+                                .HasColumnType("TEXT");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("CharacterId");
+
+                            b1.ToTable("ActiveEffects", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
+                    b.OwnsMany("Arcanum.Domain.ArmorPart", "ArmorParts", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Value")
+                                .HasColumnType("INTEGER");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("CharacterId");
+
+                            b1.ToTable("ArmorParts", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
                     b.OwnsOne("Arcanum.Domain.Concentration", "Concentration", b1 =>
                         {
                             b1.Property<Guid>("CharacterId")
@@ -387,6 +485,9 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Property<string>("Damage")
                                 .HasColumnType("TEXT");
 
+                            b1.Property<Guid?>("FreeSpellId")
+                                .HasColumnType("TEXT");
+
                             b1.Property<string>("Icon")
                                 .IsRequired()
                                 .HasColumnType("TEXT");
@@ -416,6 +517,58 @@ namespace Arcanum.Server.Data.Migrations
                             b1.HasIndex("CharacterId");
 
                             b1.ToTable("Resources", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
+                    b.OwnsMany("Arcanum.Domain.SpecialAction", "SpecialActions", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Cost")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Description")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int?>("EffectMinutes")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Icon")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<bool>("IsHealing")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Kind")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("MeleeBonusAbility")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<Guid?>("ResourceId")
+                                .HasColumnType("TEXT");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("CharacterId");
+
+                            b1.ToTable("SpecialActions", (string)null);
 
                             b1.WithOwner()
                                 .HasForeignKey("CharacterId");
@@ -467,8 +620,89 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Navigation("SlotLevels");
                         });
 
+                    b.OwnsOne("Arcanum.Domain.TurnState", "Turn", b1 =>
+                        {
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<bool>("ActionUsed")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("BonusActionUsed")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("ReactionUsed")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("SlotSpent")
+                                .HasColumnType("INTEGER");
+
+                            b1.HasKey("CharacterId");
+
+                            b1.ToTable("Characters");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
+                    b.OwnsMany("Arcanum.Domain.Weapon", "Weapons", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Ability")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("DamageDice")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("DamageType")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Description")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<bool>("IsMelee")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("IsProficient")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Range")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("CharacterId");
+
+                            b1.ToTable("Weapons", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
                     b.Navigation("Abilities")
                         .IsRequired();
+
+                    b.Navigation("ActiveEffects");
+
+                    b.Navigation("ArmorParts");
 
                     b.Navigation("Concentration")
                         .IsRequired();
@@ -485,7 +719,14 @@ namespace Arcanum.Server.Data.Migrations
 
                     b.Navigation("Resources");
 
+                    b.Navigation("SpecialActions");
+
                     b.Navigation("Spellcasting");
+
+                    b.Navigation("Turn")
+                        .IsRequired();
+
+                    b.Navigation("Weapons");
                 });
 #pragma warning restore 612, 618
         }

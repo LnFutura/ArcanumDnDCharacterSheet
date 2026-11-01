@@ -25,7 +25,7 @@ public class SpellEndpointsTests : IDisposable
     public async Task GetAll_ReturnsWholeCatalog()
     {
         var spells = await _client.GetFromJsonAsync<List<Spell>>("/api/spells", ApiFactory.Json);
-        Assert.Equal(319, spells!.Count);
+        Assert.Equal(339, spells!.Count);
     }
 
     [Fact]
