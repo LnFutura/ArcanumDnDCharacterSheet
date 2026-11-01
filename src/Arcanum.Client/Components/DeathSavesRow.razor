@@ -1,0 +1,63 @@
+<div class="cc-ds">
+    <div class="ds-line">
+        <span class="ds-lab">Успех</span>
+        <div class="ds-pips">
+            @for (int i = 0; i < DeathSaves.Limit; i++)
+            {
+                int pip = i;
+                <span class="ds-pip s @(pip < Saves.Successes ? "on" : "")" @onclick="() => Tap(pip, isSuccess: true)"></span>
+            }
+        </div>
+    </div>
+    <div class="ds-line">
+        <div class="ds-pips">
+            @for (int i = 0; i < DeathSaves.Limit; i++)
+            {
+                int pip = i;
+                <span class="ds-pip f @(pip < Saves.Failures ? "on" : "")" @onclick="() => Tap(pip, isSuccess: false)"></span>
+            }
+        </div>
+        <span class="ds-lab" style="text-align: left">Провал</span>
+    </div>
+</div>
+
+@if (IsDead)
+{
+    <div class="cc-dead">
+        <span class="cc-dead-t">Персонаж мёртв</span>
+        <span class="ac-go" @onclick="OnRevive">Вернуть к жизни</span>
+    </div>
+}
+else if (Saves.IsStable)
+{
+    <div class="cc-death-note">Состояние стабильно: спасброски больше не нужны</div>
+}
+else if (CanRoll)
+{
+    <div class="ac-chips cc-ds-rolls">
+        <span class="ac-chip" @onclick="() => OnRoll.InvokeAsync(DeathSaveResult.RolledOne)">Выпало 1: два провала</span>
+        <span class="ac-chip" @onclick="() => OnRoll.InvokeAsync(DeathSaveResult.RolledTwenty)">Выпало 20: +1 ХП</span>
+    </div>
+}
+else
+{
+    <div class="cc-death-note">Спасбросок этого хода сделан. Следующий — после «Новый ход»</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public DeathSaves Saves { get; set; } = new();
+    [Parameter] public bool IsDead { get; set; }
+    [Parameter] public bool CanRoll { get; set; }
+    [Parameter] public EventCallback<DeathSaveResult> OnRoll { get; set; }
+    [Parameter] public EventCallback<bool> OnUndo { get; set; }
+    [Parameter] public EventCallback OnRevive { get; set; }
+
+    // Пустой кружок отмечает бросок, отмеченный снимает: игрок вводит результат сам и может ошибиться.
+    private Task Tap(int pip, bool isSuccess)
+    {
+        int current = isSuccess ? Saves.Successes : Saves.Failures;
+        return pip < current
+            ? OnUndo.InvokeAsync(isSuccess)
+            : OnRoll.InvokeAsync(isSuccess ? DeathSaveResult.Success : DeathSaveResult.Failure);
+    }
+}

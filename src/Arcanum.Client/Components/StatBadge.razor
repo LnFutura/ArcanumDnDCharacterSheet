@@ -1,0 +1,21 @@
+<div class="cc-slot" @onclick="OnClick">
+    @if (IsHex)
+    {
+        <div class="cc-hex @(IsPicked ? "picked" : "")">
+            <div class="cc-hex-in">@ChildContent</div>
+        </div>
+    }
+    else
+    {
+        <div class="cc-ring @(IsPicked ? "picked" : "")">@ChildContent</div>
+    }
+    <span class="cc-cap">@Label</span>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter] public bool IsHex { get; set; }
+    [Parameter] public bool IsPicked { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

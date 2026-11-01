@@ -1,0 +1,117 @@
+<div class="hp-collapse cc-hpc @(IsOpen ? "open" : "")">
+    <div class="cc-seg">
+        @foreach (var (mode, title) in Modes)
+        {
+            <span class="cc-seg-b @mode.CssClass() @(Mode == mode ? "on" : "")" @onclick="() => ModeChanged.InvokeAsync(mode)">@title</span>
+        }
+    </div>
+
+    @if (Mode == HpMode.Damage)
+    {
+        <div class="cc-types">
+            <span class="cc-type @(Type is null ? "on" : "")" @onclick="() => TypeChanged.InvokeAsync(null)">Без типа</span>
+            @foreach (var type in OrderedTypes())
+            {
+                var relation = Defenses.FirstOrDefault(d => d.DamageType == type)?.Relation;
+                <span class="cc-type @(Type == type ? "on" : "") @(relation is DamageRelation r ? Format.RelationClass(r) : "")"
+                      @onclick="() => TypeChanged.InvokeAsync(type)">
+                    @Format.DamageName(type)
+                    @if (relation is DamageRelation known)
+                    {
+                        <i>@Format.RelationLabel(known)</i>
+                    }
+                </span>
+            }
+        </div>
+    }
+
+    <div class="amt-row">
+        <span class="amt-cap">Сколько</span>
+        <div class="amt">
+            <div class="step" @onclick="() => SetAmount(Amount - 1)">−</div>
+            <input class="amt-val" type="number" inputmode="numeric" min="@MinAmount" max="@MaxAmount" aria-label="Сколько"
+                   value="@_text" @oninput="OnTyping" @onfocus="() => _isTyping = true" @onblur="OnTypingFinished" />
+            <div class="step" @onclick="() => SetAmount(Amount + 1)">+</div>
+        </div>
+    </div>
+    <div class="cc-hint">или проведите по дуге</div>
+
+    @if (Mode == HpMode.Damage && ShowCritical)
+    {
+        <div class="cc-crit @(IsCritical ? "on" : "")" @onclick="() => IsCriticalChanged.InvokeAsync(!IsCritical)">
+            <i></i> Критический удар: два провала
+        </div>
+    }
+
+    <div class="cc-prev @Mode.CssClass()">@PreviewText</div>
+    <div class="ac-go cc-apply @Mode.CssClass() @(CanApply ? "" : "off")" @onclick="Apply">@ApplyLabel</div>
+</div>
+
+@code {
+    public const int MinAmount = 1;
+    public const int MaxAmount = 999;
+
+    private static readonly (HpMode Mode, string Title)[] Modes =
+    [
+        (HpMode.Damage, "Урон"),
+        (HpMode.Heal, "Лечение"),
+        (HpMode.Temp, "Временные"),
+    ];
+
+    private string _text = "";
+    private bool _isTyping;
+
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public HpMode Mode { get; set; }
+    [Parameter] public EventCallback<HpMode> ModeChanged { get; set; }
+    [Parameter] public DamageType? Type { get; set; }
+    [Parameter] public EventCallback<DamageType?> TypeChanged { get; set; }
+    [Parameter] public int Amount { get; set; }
+    [Parameter] public EventCallback<int> AmountChanged { get; set; }
+    [Parameter] public bool ShowCritical { get; set; }
+    [Parameter] public bool IsCritical { get; set; }
+    [Parameter] public EventCallback<bool> IsCriticalChanged { get; set; }
+    [Parameter] public IReadOnlyList<Defense> Defenses { get; set; } = [];
+    [Parameter] public string PreviewText { get; set; } = "";
+    [Parameter] public bool CanApply { get; set; }
+    [Parameter] public EventCallback OnApply { get; set; }
+
+    private string ApplyLabel => Mode switch
+    {
+        HpMode.Damage => "Нанести урон",
+        HpMode.Heal => "Вылечить",
+        _ => "Дать временные",
+    };
+
+    protected override void OnParametersSet()
+    {
+        // Пока игрок печатает, поле не трогаем: иначе нельзя стереть число и набрать новое.
+        if (!_isTyping) _text = Amount.ToString();
+    }
+
+    // Типы, от которых у персонажа есть защита, идут первыми: только они меняют расчёт.
+    private IEnumerable<DamageType> OrderedTypes()
+    {
+        var defended = Defenses.Select(d => d.DamageType).ToList();
+        return defended.Concat(Enum.GetValues<DamageType>().Except(defended).OrderBy(Format.DamageName));
+    }
+
+    private Task SetAmount(int value) => AmountChanged.InvokeAsync(Math.Clamp(value, MinAmount, MaxAmount));
+
+    private async Task OnTyping(ChangeEventArgs e)
+    {
+        _text = e.Value?.ToString() ?? "";
+        if (int.TryParse(_text, out int value)) await SetAmount(value);
+    }
+
+    private void OnTypingFinished()
+    {
+        _isTyping = false;
+        _text = Amount.ToString();
+    }
+
+    private async Task Apply()
+    {
+        if (CanApply) await OnApply.InvokeAsync();
+    }
+}

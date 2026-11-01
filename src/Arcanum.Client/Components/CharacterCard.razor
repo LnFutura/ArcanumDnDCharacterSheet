@@ -1,0 +1,313 @@
+@inject CharacterState State
+
+<div class="cc-card panel">
+
+    <div class="def-strip cc-defs">
+        @foreach (var defense in Character.Defenses)
+        {
+            var key = defense.DamageType.ToString();
+            <div class="def-ico @Format.DamageIconClass(defense.DamageType) @(_pickedDefense == key ? "sel" : "")" @onclick="() => PickDefense(key)">
+                <span>@Format.DamageIcon(defense.DamageType)</span>
+            </div>
+        }
+        @if (Character.ActiveEffects.Count > 0)
+        {
+            <div class="def-div"></div>
+        }
+        @foreach (var effect in Character.ActiveEffects)
+        {
+            var key = effect.Id.ToString();
+            <div class="def-ico buff @(_pickedDefense == key ? "sel" : "")" @key="effect.Id" @onclick="() => PickDefense(key)">
+                <span>@EffectIcon(effect)</span>
+            </div>
+        }
+    </div>
+    @if (PickedDescription is { } description)
+    {
+        <div class="def-desc cc-def-desc">
+            @description
+            @if (PickedEffect is { IsConcentration: false } effect)
+            {
+                <span class="cc-end" @onclick="() => EndEffect(effect)">Снять</span>
+            }
+        </div>
+    }
+
+    <div class="cc-mid">
+        <div class="cc-col">
+            @foreach (var ability in LeftColumn)
+            {
+                <AbilityShield Label="@Format.ShortName(ability)" Value="Character.Abilities.Get(ability)"
+                               IsPicked="_info == InfoFor(ability)" OnClick="() => ToggleInfo(InfoFor(ability))" />
+            }
+        </div>
+
+        <div class="cc-arch-wrap">
+            <div class="cc-arch">
+                <svg class="cc-sil" viewBox="0 0 100 110" aria-hidden="true">
+                    <path d="M50 8 C36 8 30 20 30 33 C30 40 32 46 35 50 L35 56 C35 60 40 63 50 63 C60 63 65 60 65 56 L65 50 C68 46 70 40 70 33 C70 20 64 8 50 8 Z M50 2 L53 9 L47 9 Z" />
+                    <path d="M37 30 H63 V35 H37 Z" class="visor" />
+                    <path d="M14 110 C14 86 24 72 40 67 L50 74 L60 67 C76 72 86 86 86 110 Z" />
+                </svg>
+            </div>
+
+            <div class="cc-ac @(_info == "ac" ? "picked" : "") @(Character.ArmorClass > Character.BaseArmorClass ? "boost" : "")" @onclick='() => ToggleInfo("ac")'>
+                <svg viewBox="0 0 60 66" aria-hidden="true">
+                    <path d="M30 3 L56 11 V32 C56 48 45 58 30 63 C15 58 4 48 4 32 V11 Z" />
+                </svg>
+                <div class="cc-ac-in">
+                    <span class="k">КБ</span>
+                    <span class="v">@Character.ArmorClass</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="cc-col">
+            @foreach (var ability in RightColumn)
+            {
+                <AbilityShield Label="@Format.ShortName(ability)" Value="Character.Abilities.Get(ability)"
+                               IsPicked="_info == InfoFor(ability)" OnClick="() => ToggleInfo(InfoFor(ability))" />
+            }
+        </div>
+    </div>
+
+    <HpArc HitPoints="Character.HitPoints" IsOpen="_hpOpen" Mode="_mode"
+           PreviewCurrent="PreviewValues?.Current" PreviewTemp="PreviewValues?.Temp"
+           OnTapped="() => _hpOpen = !_hpOpen" OnSwipeBegan="() => _hpOpen = true" OnAmountChanged="ChangeAmount" />
+
+    @if (Character.HitPoints.Current == 0)
+    {
+        <DeathSavesRow Saves="Character.DeathSaves" IsDead="Character.IsDead" CanRoll="Character.DeathSaveError() is null"
+                       OnRoll="RollDeathSave" OnUndo="UndoDeathSave" OnRevive="Revive" />
+    }
+
+    <HpPanel IsOpen="_hpOpen" @bind-Mode="_mode" @bind-Type="_type" @bind-Amount="_amount" @bind-IsCritical="_critical"
+             ShowCritical="Character.HitPoints.Current == 0" Defenses="Character.Defenses"
+             PreviewText="@PreviewText" CanApply="CanApply" OnApply="ApplyChange" />
+
+    <div class="cc-row">
+        <StatBadge Label="Иниц." IsPicked='_info == "init"' OnClick='() => ToggleInfo("init")'>@Format.Signed(Character.Initiative)</StatBadge>
+        <StatBadge Label="Мастер." IsHex IsPicked='_info == "prof"' OnClick='() => ToggleInfo("prof")'>@Format.Signed(Character.ProficiencyBonus)</StatBadge>
+        <StatBadge Label="Вдохнов." IsHex IsPicked='_info == "insp"' OnClick="ToggleInspiration">
+            <span class="cc-insp @(Character.HasHeroicInspiration ? "on" : "")">✦</span>
+        </StatBadge>
+        <StatBadge Label="@ConcentrationLabel" IsHex IsPicked='_info == "conc"' OnClick="TapConcentration">
+            <span class="conc-dot cc-conc @(Character.Concentration.IsActive ? "on" : "")"></span>
+        </StatBadge>
+        <StatBadge Label="Скор." IsPicked='_info == "speed"' OnClick='() => ToggleInfo("speed")'>@Character.Speed</StatBadge>
+    </div>
+
+    @if (InfoText is { } info)
+    {
+        <div class="def-desc cc-info">@info</div>
+    }
+</div>
+
+@code {
+    private static readonly AbilityType[] LeftColumn = [AbilityType.Strength, AbilityType.Dexterity, AbilityType.Constitution];
+    private static readonly AbilityType[] RightColumn = [AbilityType.Intelligence, AbilityType.Wisdom, AbilityType.Charisma];
+
+    private bool _hpOpen;
+    private HpMode _mode = HpMode.Damage;
+    private DamageType? _type;
+    private int _amount = 5;
+    private bool _critical;
+    private string? _info;
+    private string? _pickedDefense;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = new();
+    [Parameter] public EventCallback<string> OnSay { get; set; }
+    [Parameter] public EventCallback<string> OnConcentrationCheck { get; set; }
+
+    private (int Current, int Temp)? PreviewValues
+    {
+        get
+        {
+            if (!_hpOpen) return null;
+
+            var hp = Character.HitPoints;
+            switch (_mode)
+            {
+                case HpMode.Damage:
+                    var outcome = Character.PreviewDamage(_amount, _type, _critical);
+                    return (outcome.HitPointsAfter, outcome.TempAfter);
+                case HpMode.Heal:
+                    return (hp.Current + Character.PreviewHeal(_amount), hp.Temp);
+                default:
+                    return Character.IsDead ? (hp.Current, hp.Temp) : (hp.Current, hp.TempAfter(_amount));
+            }
+        }
+    }
+
+    private string PreviewText => _mode switch
+    {
+        HpMode.Damage => HpTexts.DamagePreview(_amount, _type, Character.PreviewDamage(_amount, _type, _critical)),
+        HpMode.Heal => HpTexts.HealPreview(_amount, Character.PreviewHeal(_amount), Character.IsDead),
+        _ => HpTexts.TempPreview(_amount, Character.HitPoints.Temp, Character.IsDead),
+    };
+
+    private bool CanApply => !Character.IsDead && _mode switch
+    {
+        HpMode.Damage => true,
+        HpMode.Heal => Character.PreviewHeal(_amount) > 0,
+        _ => _amount > Character.HitPoints.Temp,
+    };
+
+    private void ChangeAmount(int delta) =>
+        _amount = Math.Clamp(_amount + delta, HpPanel.MinAmount, HpPanel.MaxAmount);
+
+    private async Task ApplyChange()
+    {
+        switch (_mode)
+        {
+            case HpMode.Damage:
+                var concentrationName = ConcentrationName;
+                DamageOutcome outcome = null!;
+                State.Apply(c => outcome = c.TakeDamage(_amount, _type, _critical));
+                var result = HpTexts.DamageResult(_type, outcome, Character, concentrationName);
+                await (outcome.ConcentrationDc is null ? OnSay : OnConcentrationCheck).InvokeAsync(result);
+                break;
+            case HpMode.Heal:
+                int gained = 0;
+                State.Apply(c => gained = c.Heal(_amount));
+                await OnSay.InvokeAsync(HpTexts.HealResult(_amount, gained));
+                break;
+            default:
+                int previousTemp = Character.HitPoints.Temp;
+                State.Apply(c => c.HitPoints.SetTemp(_amount));
+                await OnSay.InvokeAsync(HpTexts.TempResult(_amount, previousTemp));
+                break;
+        }
+
+        // Панель закрывается, чтобы случайное второе нажатие не нанесло удар ещё раз, а дуга показала итог.
+        _hpOpen = false;
+        _type = null;
+        _critical = false;
+    }
+
+    private async Task RollDeathSave(DeathSaveResult result)
+    {
+        var error = State.TryApply(c => c.RollDeathSave(result));
+        if ((error ?? HpTexts.DeathSaveResult(result, Character)) is { } message)
+        {
+            await OnSay.InvokeAsync(message);
+        }
+    }
+
+    private void UndoDeathSave(bool isSuccess) => State.Apply(c => c.UndoDeathSave(isSuccess));
+
+    private Task Revive()
+    {
+        State.Apply(c => c.Revive());
+        return OnSay.InvokeAsync("Персонаж возвращён к жизни с 1 ХП");
+    }
+
+    private void PickDefense(string key) => _pickedDefense = _pickedDefense == key ? null : key;
+
+    private ActiveEffect? PickedEffect => Character.ActiveEffects.FirstOrDefault(e => e.Id.ToString() == _pickedDefense);
+
+    private string? PickedDescription
+    {
+        get
+        {
+            if (PickedEffect is { } effect) return EffectDescription(effect);
+            var defense = Character.Defenses.FirstOrDefault(d => d.DamageType.ToString() == _pickedDefense);
+            return defense is null ? null : Format.DefenseDescription(defense);
+        }
+    }
+
+    private Task EndEffect(ActiveEffect effect)
+    {
+        var name = EffectName(effect);
+        State.Apply(c => c.EndEffect(effect.Id));
+        _pickedDefense = null;
+        return OnSay.InvokeAsync($"«{name}» больше не действует");
+    }
+
+    private Spell? EffectSpell(ActiveEffect effect) =>
+        effect.SourceId is Guid id ? State.Spells.GetValueOrDefault(id) : null;
+
+    private string EffectName(ActiveEffect effect) =>
+        EffectSpell(effect) is { } spell ? SpellTexts.For(spell).Name : effect.Name;
+
+    private string EffectIcon(ActiveEffect effect) =>
+        EffectSpell(effect) is { } spell
+            ? SpellTexts.For(spell).Icon
+            : Character.SpecialActions.FirstOrDefault(a => a.Id == effect.SourceId)?.Icon ?? "✦";
+
+    private string EffectDescription(ActiveEffect effect)
+    {
+        if (EffectSpell(effect) is not { } spell) return effect.Description;
+
+        var text = SpellTexts.For(spell);
+        return text.Effect ?? text.Description ?? effect.Description;
+    }
+
+    private static string InfoFor(AbilityType ability) => "ability-" + ability;
+
+    private void ToggleInfo(string key) => _info = _info == key ? null : key;
+
+    private void ToggleInspiration()
+    {
+        State.Apply(c => c.HasHeroicInspiration = !c.HasHeroicInspiration);
+        _info = "insp";
+    }
+
+    private string? ConcentrationName =>
+        Character.Concentration.SpellId is Guid id && State.Spells.TryGetValue(id, out var spell)
+            ? SpellTexts.For(spell).Name
+            : null;
+
+    private string ConcentrationLabel =>
+        Character.Concentration.IsActive && ConcentrationName is { } name ? Format.ShortLabel(name) : "Конц.";
+
+    // Снятие только вторым нажатием подряд: случайное касание не должно обрывать заклинание.
+    private async Task TapConcentration()
+    {
+        if (Character.Concentration.IsActive && _info == "conc")
+        {
+            var name = ConcentrationName;
+            State.Apply(c => c.DropConcentration());
+            _info = null;
+            await OnSay.InvokeAsync($"Концентрация на «{name}» прервана");
+        }
+        else
+        {
+            _info = "conc";
+        }
+    }
+
+    private string? InfoText
+    {
+        get
+        {
+            foreach (var ability in Enum.GetValues<AbilityType>())
+            {
+                if (_info == InfoFor(ability)) return StatTexts.Ability(Character, ability);
+            }
+
+            return _info switch
+            {
+                "ac" => ArmorClassInfo(),
+                "init" => $"Инициатива {Format.Signed(Character.Initiative)} = модификатор Ловкости",
+                "prof" => $"Бонус мастерства на {Character.Level}-м уровне: {Format.Signed(Character.ProficiencyBonus)}",
+                "speed" => $"Скорость {Character.Speed} фт",
+                "insp" => Character.HasHeroicInspiration
+                    ? "Героическое вдохновение есть: можно перебросить один кубик."
+                    : "Героическое вдохновение потрачено.",
+                "conc" => Character.Concentration.IsActive
+                    ? $"Концентрация на «{ConcentrationName}». Нажмите ещё раз, чтобы прервать."
+                    : "Нет концентрации. Включается сама, когда творите заклинание с концентрацией.",
+                _ => null,
+            };
+        }
+    }
+
+    private string ArmorClassInfo()
+    {
+        var parts = Character.ArmorParts.Select(p => $"{p.Name} {p.Value}").ToList();
+        if (parts.Count == 0) parts.Add($"10 + Ловкость {Format.Signed(Character.Abilities.Dexterity.Modifier)}");
+        parts.AddRange(Character.ActiveEffects.Where(e => e.ArmorClassBonus != 0).Select(e => $"{EffectName(e)} {e.ArmorClassBonus}"));
+        return $"КБ {Character.ArmorClass} = {string.Join(" + ", parts)}";
+    }
+}

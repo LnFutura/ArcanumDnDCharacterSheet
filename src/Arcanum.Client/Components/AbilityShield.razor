@@ -1,0 +1,17 @@
+<div class="cc-shield @(IsPicked ? "picked" : "")" @onclick="OnClick">
+    <svg viewBox="0 0 54 60" aria-hidden="true">
+        <path d="M4 5 Q27 0 50 5 V27 C50 43 40 52 27 57 C14 52 4 43 4 27 Z" />
+    </svg>
+    <div class="cc-shield-in">
+        <span class="k">@Label</span>
+        <span class="m">@Format.Signed(Value.Modifier)</span>
+        <span class="s">@Value.Score</span>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public AbilityScore Value { get; set; } = new();
+    [Parameter] public bool IsPicked { get; set; }
+    [Parameter] public EventCallback OnClick { get; set; }
+}
