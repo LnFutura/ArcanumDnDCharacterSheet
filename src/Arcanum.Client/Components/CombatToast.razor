@@ -1,0 +1,23 @@
+<div class="cc-toast" @onclick="CloseIfPlain">
+    @Text
+    @if (AsksConcentration)
+    {
+        <div class="cc-toast-actions">
+            <span class="ac-go" @onclick="OnConcentrationKept" @onclick:stopPropagation>Прошёл</span>
+            <span class="ac-go fail" @onclick="OnConcentrationLost" @onclick:stopPropagation>Провалил</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Text { get; set; } = "";
+    [Parameter] public bool AsksConcentration { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnConcentrationKept { get; set; }
+    [Parameter] public EventCallback OnConcentrationLost { get; set; }
+
+    private async Task CloseIfPlain()
+    {
+        if (!AsksConcentration) await OnClose.InvokeAsync();
+    }
+}

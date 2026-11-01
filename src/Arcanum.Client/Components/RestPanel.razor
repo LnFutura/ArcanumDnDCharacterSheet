@@ -1,0 +1,57 @@
+@implements IDisposable
+
+<div class="cc-rest panel">
+    <div class="rest-row">
+        <div class="rest-act @(_armed == RestKind.Short ? "armed" : "")" @onclick="() => Tap(RestKind.Short)">
+            <span class="r-ico">☼</span>
+            @(_armed == RestKind.Short ? "Точно? Ещё раз" : "Короткий отдых")
+        </div>
+        <div class="rest-act @(_armed == RestKind.Long ? "armed" : "")" @onclick="() => Tap(RestKind.Long)">
+            <span class="r-ico">☾</span>
+            @(_armed == RestKind.Long ? "Точно? Ещё раз" : "Длинный отдых")
+        </div>
+    </div>
+    <div class="cc-rest-note">Короткий: возвращает заряды, короткие эффекты заканчиваются. Длинный: всё восстанавливается.</div>
+</div>
+
+@code {
+    private enum RestKind { Short, Long }
+
+    private RestKind? _armed;
+    private CancellationTokenSource? _disarm;
+
+    [Parameter] public EventCallback OnShortRest { get; set; }
+    [Parameter] public EventCallback OnLongRest { get; set; }
+
+    // Отдых необратим, поэтому нужно второе нажатие в течение трёх секунд.
+    private async Task Tap(RestKind kind)
+    {
+        _disarm?.Cancel();
+        if (_armed == kind)
+        {
+            _armed = null;
+            await (kind == RestKind.Short ? OnShortRest : OnLongRest).InvokeAsync();
+            return;
+        }
+
+        _armed = kind;
+        _disarm = new CancellationTokenSource();
+        _ = DisarmLaterAsync(_disarm.Token);
+    }
+
+    private async Task DisarmLaterAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3), cancellation);
+            _armed = null;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+            // Игрок нажал снова раньше: таймер больше не нужен.
+        }
+    }
+
+    public void Dispose() => _disarm?.Cancel();
+}

@@ -1,0 +1,86 @@
+@inject CharacterState State
+
+<ActionRow Icon="@Action.Icon" IconClass="@(Action.IsHealing ? "heal" : "cd")" Name="@Action.Name"
+           Summary="@Summary" Description="@Action.Description" GoLabel="@GoLabel" Error="@Error"
+           IsOpen="IsOpen" OnToggle="OnToggle" OnGo="Use">
+    <Cost>
+        @if (Resource is { } resource)
+        {
+            if (Action.IsHealing)
+            {
+                <span class="ac-pool">@resource.Current</span>
+            }
+            else
+            {
+                <span class="cr-pips ac-pips">
+                    @for (int i = 0; i < resource.Max; i++)
+                    {
+                        <span class="pip @(i < resource.Current ? "on" : "spent")"></span>
+                    }
+                </span>
+            }
+        }
+    </Cost>
+    <ChildContent>
+        @if (Action.IsHealing && Resource is not null)
+        {
+            <div class="amt-row ac-amt">
+                <span class="amt-cap">Сколько</span>
+                <div class="amt">
+                    <div class="step" @onclick="() => ChangeAmount(-1)">−</div>
+                    <span class="amt-val">@_amount</span>
+                    <div class="step" @onclick="() => ChangeAmount(1)">+</div>
+                </div>
+            </div>
+        }
+    </ChildContent>
+</ActionRow>
+
+@code {
+    private int _amount = 5;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = new();
+    [Parameter, EditorRequired] public SpecialAction Action { get; set; } = new();
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+    [Parameter] public EventCallback<string> OnSay { get; set; }
+
+    private Resource? Resource => Action.ResourceId is Guid id ? Character.Resource(id) : null;
+
+    private bool IsActive => Character.ActiveEffects.Any(e => e.SourceId == Action.Id);
+
+    private int? Amount => Action.IsHealing ? _amount : null;
+
+    private string? Error => Character.SpecialActionError(Action, Amount);
+
+    private string Summary => Resource is not { } resource
+        ? ""
+        : Action.IsHealing ? $"касание · запас {resource.Current} / {resource.Max}" : resource.Name;
+
+    private string GoLabel => Action.IsHealing ? "Лечить себя" : IsActive ? "Уже активно" : "Применить";
+
+    private void ChangeAmount(int delta) =>
+        _amount = Math.Clamp(_amount + delta, 1, Math.Max(1, Resource?.Max ?? 1));
+
+    private async Task Use()
+    {
+        int hitPointsBefore = Character.HitPoints.Current;
+        var error = State.TryApply(c => c.UseSpecialAction(Action, Amount));
+        await OnDone.InvokeAsync();
+
+        if (error is not null)
+        {
+            await OnSay.InvokeAsync(error);
+        }
+        else if (Action.IsHealing)
+        {
+            int healed = Character.HitPoints.Current - hitPointsBefore;
+            await OnSay.InvokeAsync($"{Action.Name}: +{healed} ХП, в запасе {Resource?.Current}");
+        }
+        else
+        {
+            await OnSay.InvokeAsync($"«{Action.Name}» применено");
+        }
+    }
+}

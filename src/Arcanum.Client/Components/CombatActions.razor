@@ -1,0 +1,143 @@
+@inject CharacterState State
+
+<div class="ac-bar">
+    <div class="ac-slots">
+        @if (Character.Spellcasting is { } spellcasting)
+        {
+            <span class="ac-slots-k">Слоты</span>
+            @foreach (var slot in spellcasting.SlotLevels)
+            {
+                <span class="ac-slot">
+                    <b>@slot.Level</b>
+                    <div class="dias">
+                        @for (int i = 0; i < slot.Max; i++)
+                        {
+                            <span class="dia @(i < slot.Current ? "" : "spent")"></span>
+                        }
+                    </div>
+                </span>
+            }
+            @if (Character.Resources.Any(r => r.FreeSpellId is not null && r.Current > 0))
+            {
+                <span class="ac-free" title="Есть наложение без слота">✸</span>
+            }
+        }
+    </div>
+    <div class="ac-newturn" @onclick="NewTurn">↻ Новый ход</div>
+</div>
+
+@foreach (var (kind, title) in Groups)
+{
+    <div class="sec panel ac-group" @key="kind">
+        <div class="ac-head">
+            <span class="panel-label">@title</span>
+            <span class="ac-turn @(Character.Turn.IsUsed(kind) ? "used" : "")" @onclick="() => ToggleTurn(kind)">
+                @(Character.Turn.IsUsed(kind) ? "потрачено" : "доступно")<i></i>
+            </span>
+        </div>
+
+        @if (kind == ActionKind.Action)
+        {
+            @foreach (var weapon in Character.Weapons)
+            {
+                <WeaponRow @key="weapon.Id" Character="Character" Weapon="weapon"
+                           IsOpen="_open == weapon.Id.ToString()" OnToggle="() => Toggle(weapon.Id.ToString())" OnDone="CloseRow" />
+            }
+            @foreach (var action in Character.SpecialActions.Where(a => a.Kind is null))
+            {
+                <SpecialActionRow @key="action.Id" Character="Character" Action="action" OnSay="OnSay"
+                                  IsOpen="_open == action.Id.ToString()" OnToggle="() => Toggle(action.Id.ToString())" OnDone="CloseRow" />
+            }
+        }
+
+        @if (kind == ActionKind.Reaction && Character.Weapons.FirstOrDefault(w => w.IsMelee) is { } melee)
+        {
+            <WeaponRow Character="Character" Weapon="melee" Kind="ActionKind.Reaction"
+                       IsOpen="_open == OpportunityAttack" OnToggle="() => Toggle(OpportunityAttack)" OnDone="CloseRow" />
+        }
+
+        @foreach (var spell in SpellsFor(kind))
+        {
+            <SpellRow @key="spell.Id" Character="Character" Spell="spell" OnSay="OnSay"
+                      IsOpen="_open == spell.Id.ToString()" OnToggle="() => Toggle(spell.Id.ToString())" OnDone="CloseRow" />
+        }
+
+        @foreach (var action in Character.SpecialActions.Where(a => a.Kind == kind))
+        {
+            <SpecialActionRow @key="action.Id" Character="Character" Action="action" OnSay="OnSay"
+                              IsOpen="_open == action.Id.ToString()" OnToggle="() => Toggle(action.Id.ToString())" OnDone="CloseRow" />
+        }
+
+        @if (kind == ActionKind.Action)
+        {
+            <div class="ac-common">
+                <div class="ac-common-h" @onclick="() => _commonOpen = !_commonOpen">
+                    Общие действия <span class="hp-caret @(_commonOpen ? "open" : "")">⌄</span>
+                </div>
+                @if (_commonOpen)
+                {
+                    <div class="ac-chips">
+                        @foreach (var (name, _) in CommonActions)
+                        {
+                            <span class="ac-chip @(_common == name ? "on" : "")" @onclick="() => _common = _common == name ? null : name">@name</span>
+                        }
+                    </div>
+                    @if (_common is not null)
+                    {
+                        <div class="ac-desc">@CommonActions.First(a => a.Name == _common).Description</div>
+                    }
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const string OpportunityAttack = "opportunity-attack";
+
+    private static readonly (ActionKind Kind, string Title)[] Groups =
+    [
+        (ActionKind.Action, "Действие"),
+        (ActionKind.BonusAction, "Бонусное действие"),
+        (ActionKind.Reaction, "Реакция"),
+    ];
+
+    private static readonly (string Name, string Description)[] CommonActions =
+    [
+        ("Рывок", "Дополнительное перемещение на величину вашей скорости."),
+        ("Отход", "До конца хода ваше перемещение не провоцирует атак по возможности."),
+        ("Уклонение", "До начала вашего хода атаки по вам совершаются с помехой, а спасброски Ловкости — с преимуществом."),
+        ("Помощь", "Союзник получает преимущество на следующую проверку или атаку против существа рядом с вами."),
+        ("Спрятаться", "Проверка Ловкости (Скрытность) СЛ 15, если вы вне поля зрения врагов."),
+        ("Влияние", "Проверка Харизмы или Мудрости, чтобы повлиять на существо."),
+        ("Изучение", "Проверка Интеллекта, чтобы вспомнить сведения или разобраться в чём-то."),
+        ("Поиск", "Проверка Мудрости, чтобы заметить скрытое."),
+        ("Подготовка", "Выберите действие и условие — когда оно наступит, совершите его реакцией."),
+        ("Использование", "Используйте немагический предмет."),
+    ];
+
+    private string? _open;
+    private bool _commonOpen;
+    private string? _common;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = new();
+    [Parameter] public EventCallback<string> OnSay { get; set; }
+
+    private IEnumerable<Spell> SpellsFor(ActionKind kind) =>
+        (Character.Spellcasting?.KnownSpellIds ?? [])
+            .Select(id => State.Spells.GetValueOrDefault(id))
+            .OfType<Spell>()
+            .Where(spell => spell.CastingAction == kind);
+
+    private void Toggle(string id) => _open = _open == id ? null : id;
+
+    private void CloseRow() => _open = null;
+
+    private void ToggleTurn(ActionKind kind) => State.Apply(c => c.Turn.Toggle(kind));
+
+    private Task NewTurn()
+    {
+        State.Apply(c => c.NewTurn());
+        return OnSay.InvokeAsync("Новый ход: действие, бонусное действие и реакция снова доступны");
+    }
+}

@@ -1,0 +1,101 @@
+@inject CharacterState State
+
+<ActionRow Icon="@Text.Icon" IconClass="spell" Name="@Text.Name" IsConcentration="Spell.RequiresConcentration"
+           Summary="@SpellTexts.Summary(Spell)" Description="@(Text.Description ?? Spell.Description)"
+           GoLabel="Сотворить" Error="@Error" IsOpen="IsOpen" OnToggle="OnToggle" OnGo="Cast">
+    <Cost>
+        <span class="ac-lv">@(Spell.IsCantrip ? "заговор" : $"{Spell.Level} ур")</span>
+    </Cost>
+    <ChildContent>
+        @if (!Spell.IsCantrip)
+        {
+            <div class="ac-lvls">
+                @foreach (int option in Options)
+                {
+                    <span class="ac-lvl @(Choice == option ? "on" : "")" @onclick="() => _choice = option">@OptionLabel(option)</span>
+                }
+            </div>
+        }
+        @if (Options.Count > 0 && Text.ForSlot is { } forSlot)
+        {
+            <div class="ac-calc">@forSlot(Choice)</div>
+        }
+    </ChildContent>
+</ActionRow>
+
+@code {
+    private const int FreeCast = 0;
+
+    private int? _choice;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = new();
+    [Parameter, EditorRequired] public Spell Spell { get; set; } = new();
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+    [Parameter] public EventCallback<string> OnSay { get; set; }
+
+    private SpellText Text => SpellTexts.For(Spell);
+
+    private List<int> Options
+    {
+        get
+        {
+            var options = Character.AvailableSlotLevels(Spell);
+            if (Character.FreeCastFor(Spell) is not null) options.Insert(0, FreeCast);
+            return options;
+        }
+    }
+
+    // Ячейка могла закончиться с прошлого выбора, тогда предлагается первая из оставшихся.
+    private int Choice
+    {
+        get
+        {
+            var options = Options;
+            if (_choice is int chosen && options.Contains(chosen)) return chosen;
+            return options.Count > 0 ? options[0] : FreeCast;
+        }
+    }
+
+    private bool UsesFreeCast => Choice == FreeCast;
+
+    private int? SlotLevel => Spell.IsCantrip || UsesFreeCast ? null : Choice;
+
+    private string? Error
+    {
+        get
+        {
+            if (!Spell.IsCantrip && Options.Count == 0) return "Нет свободных слотов";
+            return Character.CastError(Spell, SlotLevel, !Spell.IsCantrip && UsesFreeCast);
+        }
+    }
+
+    private string OptionLabel(int option) =>
+        option == FreeCast ? "Без слота" : $"{option} ур · ост. {Character.Spellcasting!.Slot(option)!.Current}";
+
+    private async Task Cast()
+    {
+        var replaced = Character.Concentration.SpellId is Guid id && id != Spell.Id && Spell.RequiresConcentration
+            ? State.Spells.GetValueOrDefault(id)
+            : null;
+        var slotText = Text.ForSlot?.Invoke(Choice);
+
+        bool free = !Spell.IsCantrip && UsesFreeCast;
+        var error = State.TryApply(c => c.Cast(Spell, SlotLevel, free));
+        await OnDone.InvokeAsync();
+
+        if (error is not null)
+        {
+            await OnSay.InvokeAsync(error);
+        }
+        else if (replaced is not null)
+        {
+            await OnSay.InvokeAsync($"«{SpellTexts.For(replaced).Name}» спадает — концентрация теперь на «{Text.Name}»");
+        }
+        else
+        {
+            await OnSay.InvokeAsync(slotText is null ? $"«{Text.Name}» сотворено" : $"«{Text.Name}». {slotText}");
+        }
+    }
+}

@@ -1,0 +1,61 @@
+<div class="ac-row @(IsOpen ? "open" : "")">
+    <div class="ac-main" @onclick="OnToggle">
+        <span class="ac-ico @IconClass">@Icon</span>
+        <div class="ac-txt">
+            <div class="ac-name">
+                @Name
+                @if (Multiplier is not null)
+                {
+                    <span class="ac-mult">@Multiplier</span>
+                }
+                @if (IsConcentration)
+                {
+                    <span class="ac-tag">К</span>
+                }
+            </div>
+            <div class="ac-sub">@Summary</div>
+        </div>
+        @if (Cost is not null)
+        {
+            <div class="ac-cost">@Cost</div>
+        }
+    </div>
+
+    @if (IsOpen)
+    {
+        <div class="ac-more">
+            <div class="ac-desc">@Description</div>
+            @ChildContent
+            <div class="ac-go @(Error is null ? "" : "off")" @onclick="Go">@GoLabel</div>
+            @if (Error is not null)
+            {
+                <span class="ac-none">@Error</span>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "";
+    [Parameter] public string IconClass { get; set; } = "";
+    [Parameter] public string Name { get; set; } = "";
+    [Parameter] public string? Multiplier { get; set; }
+    [Parameter] public bool IsConcentration { get; set; }
+    [Parameter] public string Summary { get; set; } = "";
+    [Parameter] public RenderFragment? Cost { get; set; }
+    [Parameter] public string Description { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string GoLabel { get; set; } = "";
+
+    /// <summary>Почему действие сейчас недоступно; null — доступно.</summary>
+    [Parameter] public string? Error { get; set; }
+
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback OnGo { get; set; }
+
+    private async Task Go()
+    {
+        if (Error is null) await OnGo.InvokeAsync();
+    }
+}

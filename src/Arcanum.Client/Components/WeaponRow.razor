@@ -1,0 +1,50 @@
+@inject CharacterState State
+
+<ActionRow Icon="@SwordIcon" Name="@Name" Multiplier="@Multiplier" Summary="@Summary" Description="@Description"
+           GoLabel="Атаковать" Error="@Character.AttackError(Kind)"
+           IsOpen="IsOpen" OnToggle="OnToggle" OnGo="Attack" />
+
+@code {
+    private const string SwordIcon = "⚔\uFE0E";
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = new();
+    [Parameter, EditorRequired] public Weapon Weapon { get; set; } = new();
+    [Parameter] public ActionKind Kind { get; set; } = ActionKind.Action;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    private bool IsOpportunity => Kind == ActionKind.Reaction;
+
+    private string Name => IsOpportunity ? "Атака по возможности" : Weapon.Name;
+
+    private string? Multiplier =>
+        !IsOpportunity && Character.AttacksPerAction > 1 ? $"×{Character.AttacksPerAction}" : null;
+
+    private string Summary
+    {
+        get
+        {
+            var attack = Format.Signed(Character.AttackBonus(Weapon));
+            if (Character.AttackDie is string die) attack += $" +{Format.Dice(die)}";
+
+            int bonus = Character.DamageBonus(Weapon);
+            var damage = Format.Dice(Weapon.DamageDice) + (bonus == 0 ? "" : Format.Signed(bonus));
+            var type = Format.DamageName(Weapon.DamageType).ToLowerInvariant();
+
+            return IsOpportunity
+                ? $"{Weapon.Name} {attack} · {damage}"
+                : $"{attack} · {damage} {type} · {Weapon.Range}";
+        }
+    }
+
+    private string Description => IsOpportunity
+        ? "Когда враг, которого вы видите, покидает вашу досягаемость, вы можете совершить по нему одну рукопашную атаку."
+        : Weapon.Description;
+
+    private Task Attack()
+    {
+        State.TryApply(c => c.Attack(Kind));
+        return OnDone.InvokeAsync();
+    }
+}
