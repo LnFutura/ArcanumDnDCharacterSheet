@@ -5,8 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Arcanum.Server.Characters;
 
 /// <summary>
-/// Кладовщик для персонажей. Персонаж — агрегат: он читается и сохраняется только целиком,
-/// вместе с хитами, ресурсами, защитами, особенностями и ячейками.
+/// Хранение агрегата Character: читается и сохраняется только целиком, со всеми собственными частями.
 /// </summary>
 public class CharacterRepository(AppDbContext db)
 {

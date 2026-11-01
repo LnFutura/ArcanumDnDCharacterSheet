@@ -4,8 +4,8 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace Arcanum.Server.Spells;
 
 /// <summary>
-/// Официант для заклинаний: принимает запросы по адресам /api/spells, проверяет правила
-/// и просит кладовщика (SpellRepository) достать или сохранить данные.
+/// Конечные точки /api/spells. Правила доступа проверяются здесь, а не в репозитории:
+/// записи SRD только для чтения, заклинание, известное персонажу, удалить нельзя.
 /// </summary>
 public static class SpellEndpoints
 {

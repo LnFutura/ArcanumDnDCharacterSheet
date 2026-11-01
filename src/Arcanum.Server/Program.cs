@@ -8,8 +8,8 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// База SQLite — один файл. Путь читается из настроек при создании подключения, а не заранее:
-// так тесты могут подставить свой файл. Относительный путь считается от папки сервера.
+// Путь к базе читается при создании подключения, а не заранее, иначе тесты не смогут подставить свой файл.
+// Относительный путь считается от ContentRootPath.
 builder.Services.AddDbContext<AppDbContext>((services, options) =>
 {
     var configuration = services.GetRequiredService<IConfiguration>();
@@ -20,31 +20,26 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseSqlite($"Data Source={databasePath}");
 });
 
-// Список «сотрудников»: кладовщики создаются заново на каждый запрос.
 builder.Services.AddScoped<SpellRepository>();
 builder.Services.AddScoped<CharacterRepository>();
 
-// Перечисления в ответах API — текстом ("Srd"), а не номером; ошибки — в едином формате ProblemDetails.
+// Перечисления в JSON строками, как и в базе: клиенту не нужна таблица номеров.
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 builder.Services.AddProblemDetails();
 
-// Описание API в стандартном формате OpenAPI: по нему строится страница Scalar.
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// При запуске применить миграции, которых в базе ещё нет: новая база создаётся,
-// а после обновления кода таблицы перестраиваются без потери сохранённых персонажей.
-// Затем в пустую базу загружается справочник заклинаний SRD.
+// Миграции и справочник SRD применяются при запуске: отдельного шага развёртывания нет.
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();
     SrdImport.ImportIfEmpty(db);
 
-    // Для разработки в пустую базу кладём демо-персонажа, чтобы было с чем работать.
-    // Через кладовщика, а не напрямую: он запоминает порядок ресурсов и особенностей.
+    // Через репозиторий, а не db.Characters.Add: иначе не заполнится Position у ресурсов и особенностей.
     if (app.Environment.IsDevelopment() && !db.Characters.Any())
     {
         await scope.ServiceProvider.GetRequiredService<CharacterRepository>().SaveAsync(DemoCharacters.Aldric());
@@ -54,8 +49,8 @@ using (var scope = app.Services.CreateScope())
 if (app.Environment.IsDevelopment())
 {
     app.UseWebAssemblyDebugging();
-    app.MapOpenApi();                   // /openapi/v1.json — описание API
-    app.MapScalarApiReference();        // /scalar — страница, где API можно вызвать из браузера
+    app.MapOpenApi();                   // /openapi/v1.json
+    app.MapScalarApiReference();        // /scalar
 }
 
 app.MapStaticAssets();
@@ -63,7 +58,7 @@ app.MapStaticAssets();
 app.MapSpellEndpoints();
 app.MapCharacterEndpoints();
 
-// Неизвестный адрес API — честная ошибка 404, а не главная страница клиента.
+// Без этого неизвестный адрес /api уходил бы в fallback клиента и получал index.html с кодом 200.
 app.MapFallback("/api/{**path}", () => Results.NotFound());
 app.MapFallbackToFile("index.html");
 

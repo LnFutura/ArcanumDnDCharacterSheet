@@ -5,8 +5,7 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace Arcanum.Server.Data;
 
 /// <summary>
-/// Подключение к базе и описание того, как классы домена раскладываются по таблицам.
-/// Домен про базу ничего не знает: всё отображение настраивается здесь, Fluent API.
+/// Отображение домена на таблицы. Настраивается только здесь, Fluent API, чтобы Arcanum.Domain не зависел от EF Core.
 /// </summary>
 public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)
 {
@@ -14,8 +13,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Spell> Spells => Set<Spell>();
 
     /// <summary>
-    /// Служебный столбец «место в списке» у ресурсов, особенностей и защит. База не хранит порядок
-    /// элементов, а игроку важно, чтобы способности не перемешивались. В домене этого свойства нет.
+    /// Теневое свойство с порядком элементов собственных коллекций: таблица порядок не хранит,
+    /// а порядок ресурсов и особенностей виден игроку. В домене этого свойства нет.
     /// </summary>
     public const string PositionColumn = "Position";
 

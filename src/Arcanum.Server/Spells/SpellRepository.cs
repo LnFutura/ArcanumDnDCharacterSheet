@@ -5,8 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Arcanum.Server.Spells;
 
 /// <summary>
-/// Кладовщик для заклинаний: единственное место, где сервер читает и пишет таблицу Spells.
-/// Правила вроде «справочник SRD менять нельзя» проверяет тот, кто его вызывает, — конечные точки.
+/// Доступ к таблице Spells. Правила доступа (SRD только для чтения) проверяют вызывающие, см. SpellEndpoints.
 /// </summary>
 public class SpellRepository(AppDbContext db)
 {

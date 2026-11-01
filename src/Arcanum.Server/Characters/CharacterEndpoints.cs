@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Http.HttpResults;
 namespace Arcanum.Server.Characters;
 
 /// <summary>
-/// Официант для персонажей: адреса /api/characters. Сервер не доверяет присланному персонажу и
-/// перед сохранением проверяет его правилами домена и справочником заклинаний.
+/// Конечные точки /api/characters. Присланному персонажу сервер не доверяет: перед сохранением
+/// Validate, ValidateSpells по справочнику и проверка, что копия не старее сохранённой.
 /// </summary>
 public static class CharacterEndpoints
 {
@@ -39,7 +39,7 @@ public static class CharacterEndpoints
         var existing = await characters.GetByIdAsync(id);
         if (existing is not null && existing.UpdatedAt > character.UpdatedAt)
         {
-            // На сервере копия новее: её правили с другого устройства позже. Пусть телефон сначала заберёт её.
+            // Серверную копию правили позже, например с другого устройства: клиент должен сначала загрузить её.
             return TypedResults.Problem(
                 "На сервере более новая версия персонажа. Загрузите её, прежде чем сохранять.",
                 statusCode: StatusCodes.Status409Conflict);
