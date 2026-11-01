@@ -493,3 +493,6 @@ App_Data/
 !README.md
 docs/diagrams/
 docs/report/
+
+# Макеты экранов хранятся только локально
+ui/
