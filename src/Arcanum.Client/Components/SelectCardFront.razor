@@ -1,0 +1,50 @@
+<div class="cs-face cs-front">
+    <div class="cs-art">
+        <span class="cs-glyph">@ClassStyle.For(Character.CharacterClass).Glyph</span>
+        <span class="cs-lvl"><b>@Character.Level</b>ур.</span>
+        @if (Status is { } status)
+        {
+            <span class="cs-status">@status</span>
+        }
+    </div>
+    <div class="cs-info">
+        <div class="cs-cls">@Character.CharacterClass</div>
+        <div class="cs-row">
+            <div class="cs-hp">
+                <div class="cs-hp-track"><i class="@HitPointsClass" style="width: @HitPointsPercent%"></i></div>
+                <span class="cs-hp-num">@Character.HitPoints.Current<small>/@Character.HitPoints.Max</small></span>
+            </div>
+            <div class="cs-ac">
+                <svg viewBox="0 0 30 34" aria-hidden="true"><path d="M15 2 L28 6 V17 C28 25 22 30 15 32 C8 30 2 25 2 17 V6 Z" /></svg>
+                <span>@Character.ArmorClass</span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private (Guid Id, DateTime UpdatedAt)? _renderedVersion;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = new();
+
+    // При смене карты экран перерисовывается целиком, а содержимое карты от этого не меняется.
+    protected override bool ShouldRender()
+    {
+        var version = (Character.Id, Character.UpdatedAt);
+        if (_renderedVersion == version) return false;
+
+        _renderedVersion = version;
+        return true;
+    }
+
+    private int HitPointsPercent => Character.HitPoints.Max > 0
+        ? Math.Clamp(Character.HitPoints.Current * 100 / Character.HitPoints.Max, 0, 100)
+        : 0;
+
+    private string HitPointsClass => HitPointsPercent < 50 ? "low" : "";
+
+    private string? Status =>
+        Character.IsDead ? "Мёртв"
+        : Character.HitPoints.Current == 0 ? "Без сознания"
+        : null;
+}

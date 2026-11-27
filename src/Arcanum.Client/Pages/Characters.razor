@@ -1,0 +1,314 @@
+@page "/characters"
+@layout BareLayout
+@implements IAsyncDisposable
+@inject CharacterState State
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Arcanum</PageTitle>
+
+<div class="cs-hdr">
+    <span class="cs-title">Персонажи</span>
+</div>
+
+<div class="cs-stage" tabindex="0" @ref="_stage">
+    @if (State.IsLoaded)
+    {
+        @for (int i = 0; i < State.Characters.Count; i++)
+        {
+            var character = State.Characters[i];
+            <div @key="character.Id" class="cs-card @(i == _active ? "is-active" : "") @(i == _active && _flipped ? "flipped" : "")"
+                 data-i="@i" style="--hue: @ClassStyle.For(character.CharacterClass).Hue">
+                <div class="cs-inner">
+                    <SelectCardFront Character="character" />
+                    <SelectCardBack Character="character" />
+                </div>
+                <div class="cs-shade"></div>
+            </div>
+        }
+        <div @key="NewCardKey" class="cs-card @(IsNewCard ? "is-active" : "")" data-i="@State.Characters.Count" style="--hue: 82">
+            <div class="cs-inner">
+                <div class="cs-face cs-front cs-new">
+                    <span class="cs-plus">＋</span>
+                    <span class="cs-new-t">Новый персонаж</span>
+                </div>
+            </div>
+            <div class="cs-shade"></div>
+        </div>
+    }
+    else
+    {
+        <div class="cc-message">
+            @if (State.LoadError is { } error)
+            {
+                <p>@error</p>
+                <span class="ac-go" @onclick="State.LoadAsync">Повторить</span>
+            }
+            else
+            {
+                <p>Загрузка…</p>
+            }
+        </div>
+    }
+</div>
+
+@if (State.IsLoaded)
+{
+    <div class="cs-dots">
+        @for (int i = 0; i < CardCount; i++)
+        {
+            int index = i;
+            <span class="@(index == _active ? "on" : "") @(index == CardCount - 1 ? "plus" : "")" @onclick="() => GoTo(index)"></span>
+        }
+    </div>
+
+    <div class="cs-meta" @key="(object?)Current?.Id ?? NewCardKey">
+        <div class="cs-name"><SpelledName Text="@(Current?.Name ?? "Новый персонаж")" /></div>
+        <div class="cs-sub">@Subtitle</div>
+        <div class="cs-last">@Details</div>
+    </div>
+
+    <div class="cs-actions">
+        <div class="cs-round @(Current is null ? "off" : "")" title="Редактировать" @onclick="Edit">✎</div>
+        <div class="cs-go" @onclick="Go">@(Current is null ? "Создать" : "⚔\uFE0E Играть")</div>
+        <div class="cs-round @(Current is null ? "off" : "") @(_menuOpen ? "on" : "")" title="Ещё" @onclick="ToggleMenu">⋯</div>
+
+        @if (_menuOpen && Current is not null)
+        {
+            <div class="cs-menu panel">
+                <div @onclick="Duplicate">Дублировать</div>
+                <div class="danger @(_deleteArmed ? "armed" : "")" @onclick="TapDelete">
+                    @(_deleteArmed ? "Точно удалить? Нажмите ещё раз" : "Удалить")
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@if (_toast is not null)
+{
+    <div class="cs-toast">@_toast</div>
+}
+
+@code {
+    private const string NewCardKey = "new-character";
+    private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(2.6);
+
+    private ElementReference _stage;
+    private DotNetObjectReference<Characters>? _self;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _carousel;
+    private int _shownCardCount;
+
+    private int _active;
+    private bool _flipped;
+    private bool _menuOpen;
+    private bool _deleteArmed;
+    private string? _toast;
+    private CancellationTokenSource? _toastTimer;
+
+    private int CardCount => State.Characters.Count + 1;
+    private bool IsNewCard => _active >= State.Characters.Count;
+    private Character? Current => IsNewCard ? null : State.Characters[_active];
+
+    private string Subtitle => Current is { } character
+        ? string.Join(" · ", new[] { character.Species, character.Subclass }.Where(part => !string.IsNullOrWhiteSpace(part)))
+        : "Вид, класс и предыстория";
+
+    private string Details => Current is { } character
+        ? string.Join(" · ", new[] { character.Campaign, Format.LastPlayed(character.UpdatedAt.ToLocalTime(), DateTime.Now) }
+            .Where(part => !string.IsNullOrWhiteSpace(part)))
+        : "";
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += StateHasChanged;
+        if (!State.IsLoaded)
+        {
+            await State.LoadAsync();
+        }
+        ShowActiveCharacter();
+    }
+
+    private void ShowActiveCharacter()
+    {
+        if (State.Character is { } character)
+        {
+            _active = Math.Max(0, State.Characters.ToList().IndexOf(character));
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!State.IsLoaded) return;
+
+        if (_self is null)
+        {
+            _self = DotNetObjectReference.Create(this);
+            _shownCardCount = CardCount;
+            try
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/carousel.js");
+                _carousel = await _module.InvokeAsync<IJSObjectReference>("attach", _stage, _self, _active);
+            }
+            catch (JSException)
+            {
+                // Без карусели виден только выбранный персонаж, а листать можно ромбиками.
+            }
+        }
+        else if (_shownCardCount != CardCount)
+        {
+            _shownCardCount = CardCount;
+            await ShowInCarousel();
+        }
+    }
+
+    private async Task ShowInCarousel()
+    {
+        if (_carousel is not null)
+        {
+            await _carousel.InvokeVoidAsync("show", _active);
+        }
+    }
+
+    [JSInvokable]
+    public void OnActiveChanged(int index)
+    {
+        _active = index;
+        ResetCardState();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnDragStarted()
+    {
+        if (!_flipped && !_menuOpen && !_deleteArmed) return;
+
+        ResetCardState();
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnActiveCardTapped()
+    {
+        if (IsNewCard)
+        {
+            Navigation.NavigateTo(NewCharacterPage);
+            return;
+        }
+
+        _flipped = !_flipped;
+        StateHasChanged();
+    }
+
+    private void ResetCardState()
+    {
+        _flipped = false;
+        _menuOpen = false;
+        _deleteArmed = false;
+    }
+
+    private async Task GoTo(int index)
+    {
+        _active = index;
+        ResetCardState();
+        await ShowInCarousel();
+    }
+
+    private const string EditorIsNext = "Редактор персонажа появится следующим";
+    private const string NewCharacterPage = "characters/new";
+
+    private void Edit()
+    {
+        if (Current is not null) Say(EditorIsNext);
+    }
+
+    private async Task Go()
+    {
+        if (Current is not { } character)
+        {
+            Navigation.NavigateTo(NewCharacterPage);
+            return;
+        }
+
+        var error = await State.SelectAsync(character.Id);
+        if (error is not null)
+        {
+            Say(error);
+            return;
+        }
+        Navigation.NavigateTo("");
+    }
+
+    private void ToggleMenu()
+    {
+        if (Current is null) return;
+        _menuOpen = !_menuOpen;
+        _deleteArmed = false;
+    }
+
+    private async Task Duplicate()
+    {
+        if (Current is not { } character) return;
+
+        var error = await State.DuplicateAsync(character.Id);
+        ResetCardState();
+        if (error is not null)
+        {
+            Say(error);
+            return;
+        }
+        _active++;
+        Say($"Создана копия «{character.Name}»");
+    }
+
+    // Удаление необратимо, поэтому срабатывает только со второго нажатия.
+    private async Task TapDelete()
+    {
+        if (Current is not { } character) return;
+        if (!_deleteArmed)
+        {
+            _deleteArmed = true;
+            return;
+        }
+
+        var error = await State.DeleteAsync(character.Id);
+        ResetCardState();
+        Say(error ?? $"«{character.Name}» удалён");
+    }
+
+    private void Say(string text)
+    {
+        _toastTimer?.Cancel();
+        _toast = text;
+        _toastTimer = new CancellationTokenSource();
+        _ = HideToastLaterAsync(_toastTimer.Token);
+    }
+
+    private async Task HideToastLaterAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            await Task.Delay(ToastDuration, cancellation);
+            _toast = null;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+            // Сообщение заменили новым, оно закроется по своему таймеру.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        State.Changed -= StateHasChanged;
+        _toastTimer?.Cancel();
+        if (_carousel is not null)
+        {
+            await _carousel.InvokeVoidAsync("dispose");
+            await _carousel.DisposeAsync();
+        }
+        if (_module is not null) await _module.DisposeAsync();
+        _self?.Dispose();
+    }
+}

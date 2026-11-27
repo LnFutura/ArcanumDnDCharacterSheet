@@ -1,6 +1,7 @@
 @page "/"
 @implements IDisposable
 @inject CharacterState State
+@inject NavigationManager Navigation
 
 <PageTitle>Arcanum</PageTitle>
 
@@ -8,10 +9,10 @@
 {
     <div class="cc-hdr">
         <div class="cc-die" title="Уровень"><span>@character.Level</span></div>
-        <div class="cc-hdr-meta">
-            <div class="hdr-name">@character.Name</div>
+        <a class="cc-hdr-meta cc-hdr-link" href="characters" title="Выбрать персонажа">
+            <div class="hdr-name">@character.Name</div><span class="cc-hdr-caret">▼</span>
             <div class="cc-hdr-sub">@Subtitle(character)</div>
-        </div>
+        </a>
         <div class="rest-btn edit-btn @(_restOpen ? "on" : "")" role="button" title="Отдых" @onclick="() => _restOpen = !_restOpen">
             <span class="ico-pen">☾</span>
         </div>
@@ -45,13 +46,9 @@ else
                 <p>@error</p>
                 <span class="ac-go" @onclick="State.LoadAsync">Повторить</span>
             }
-            else if (State.IsLoading)
-            {
-                <p>Загрузка…</p>
-            }
             else
             {
-                <p>Персонажей пока нет.</p>
+                <p>Загрузка…</p>
             }
         </div>
     </div>
@@ -68,9 +65,15 @@ else
     protected override async Task OnInitializedAsync()
     {
         State.Changed += StateHasChanged;
-        if (State.Character is null)
+        if (!State.IsLoaded)
         {
             await State.LoadAsync();
+        }
+
+        // Бой открывается с последним персонажем; если его нет, выбирать придётся сейчас.
+        if (State is { IsLoaded: true, Character: null })
+        {
+            Navigation.NavigateTo("characters", replace: true);
         }
     }
 

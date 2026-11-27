@@ -41,6 +41,29 @@ public static class Format
         _ => throw new ArgumentOutOfRangeException(nameof(ability), ability, null),
     };
 
+    public static string SkillName(Skill skill) => skill switch
+    {
+        Skill.Acrobatics => "Акробатика",
+        Skill.AnimalHandling => "Уход за животными",
+        Skill.Arcana => "Магия",
+        Skill.Athletics => "Атлетика",
+        Skill.Deception => "Обман",
+        Skill.History => "История",
+        Skill.Insight => "Проницательность",
+        Skill.Intimidation => "Запугивание",
+        Skill.Investigation => "Анализ",
+        Skill.Medicine => "Медицина",
+        Skill.Nature => "Природа",
+        Skill.Perception => "Внимательность",
+        Skill.Performance => "Выступление",
+        Skill.Persuasion => "Убеждение",
+        Skill.Religion => "Религия",
+        Skill.SleightOfHand => "Ловкость рук",
+        Skill.Stealth => "Скрытность",
+        Skill.Survival => "Выживание",
+        _ => throw new ArgumentOutOfRangeException(nameof(skill), skill, null),
+    };
+
     public static string DamageName(DamageType type) => type switch
     {
         DamageType.Acid => "Кислота",
@@ -112,6 +135,38 @@ public static class Format
 
     public static string DefenseDescription(Defense defense) =>
         $"{DamageName(defense.DamageType)} — {RelationEffect(defense.Relation)}.";
+
+    /// <summary>Когда играли в последний раз; null — неизвестно, персонажа ещё не меняли.</summary>
+    public static string? LastPlayed(DateTime updatedAt, DateTime now)
+    {
+        if (updatedAt == default) return null;
+        if (now - updatedAt < TimeSpan.FromMinutes(5)) return "только что";
+
+        int days = (now.Date - updatedAt.Date).Days;
+        return days switch
+        {
+            <= 0 => "сегодня",
+            1 => "вчера",
+            < 7 => $"{days} {Plural(days, "день", "дня", "дней")} назад",
+            < 14 => "неделю назад",
+            < 30 => $"{days / 7} {Plural(days / 7, "неделю", "недели", "недель")} назад",
+            < 60 => "месяц назад",
+            < 365 => $"{days / 30} {Plural(days / 30, "месяц", "месяца", "месяцев")} назад",
+            _ => "больше года назад",
+        };
+    }
+
+    private static string Plural(int number, string one, string few, string many)
+    {
+        int lastTwo = number % 100, last = number % 10;
+        if (lastTwo is >= 11 and <= 14) return many;
+        return last switch
+        {
+            1 => one,
+            >= 2 and <= 4 => few,
+            _ => many,
+        };
+    }
 
     /// <summary>Кости в русской записи: 1d8 становится 1к8.</summary>
     public static string Dice(string dice) => dice.Replace('d', 'к');

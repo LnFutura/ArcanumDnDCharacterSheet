@@ -1,0 +1,40 @@
+<div class="cs-face cs-back">
+    <div class="cs-back-h">@Heading</div>
+    <div class="cs-abs">
+        @foreach (var ability in Enum.GetValues<AbilityType>())
+        {
+            var score = Character.Abilities.Get(ability);
+            <div class="cs-ab">
+                <span class="k">@Format.ShortName(ability)</span>
+                <span class="m">@Format.Signed(score.Modifier)</span>
+                <span class="s">@score.Score</span>
+            </div>
+        }
+    </div>
+    <div class="cs-facts">
+        <div><span>КБ</span><b>@Character.ArmorClass</b></div>
+        <div><span>Скорость</span><b>@Character.Speed фт</b></div>
+        <div><span>Пасс. внимат.</span><b>@Character.PassivePerception</b></div>
+    </div>
+    <div class="cs-back-camp">@Character.Campaign</div>
+</div>
+
+@code {
+    private (Guid Id, DateTime UpdatedAt)? _renderedVersion;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = new();
+
+    // При смене карты экран перерисовывается целиком, а содержимое карты от этого не меняется.
+    protected override bool ShouldRender()
+    {
+        var version = (Character.Id, Character.UpdatedAt);
+        if (_renderedVersion == version) return false;
+
+        _renderedVersion = version;
+        return true;
+    }
+
+    private string Heading => string.IsNullOrWhiteSpace(Character.Subclass)
+        ? $"{Character.CharacterClass} {Character.Level}"
+        : $"{Character.CharacterClass} {Character.Level} · {Character.Subclass}";
+}

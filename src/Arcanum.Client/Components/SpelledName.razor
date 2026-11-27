@@ -1,0 +1,20 @@
+@* Анимация каждой буквы запускается один раз: чтобы имя собралось заново, родитель меняет @key. *@
+<span class="cs-letters" aria-label="@Text">
+    @{ int position = 0; }
+    @foreach (var word in Text.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+    {
+        <span class="w" aria-hidden="true">
+            @foreach (var letter in word)
+            {
+                <span class="l" style="animation-delay: @(position++ * LetterDelayMs)ms">@letter</span>
+            }
+        </span>
+        @(" ")
+    }
+</span>
+
+@code {
+    private const int LetterDelayMs = 18;
+
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+}
