@@ -28,6 +28,15 @@ public class ServerStorage(HttpClient http)
         response.EnsureSuccessStatusCode();
     }
 
+    public async Task DeleteAsync(Guid id)
+    {
+        var response = await http.DeleteAsync($"api/characters/{id}");
+        if (response.StatusCode != HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
+    }
+
     private async Task<T?> GetOrNullAsync<T>(string url)
     {
         var response = await http.GetAsync(url);

@@ -9,15 +9,26 @@ public sealed class CharacterStateTests : IDisposable
 {
     private readonly ApiFactory _factory = new();
     private readonly ServerStorage _storage;
+    private readonly FakeJsRuntime _js = new();
     private readonly CharacterState _state;
 
     public CharacterStateTests()
     {
         _storage = new ServerStorage(_factory.CreateClient());
-        _state = new CharacterState(_storage);
+        _state = NewState();
     }
 
     public void Dispose() => _factory.Dispose();
+
+    private CharacterState NewState() => new(_storage, new ActiveCharacterMemory(_js));
+
+    // Сохранить Алдрика, загрузить и выбрать его.
+    private async Task LoadAldricAsync()
+    {
+        await _storage.SaveAsync(Aldric());
+        await _state.LoadAsync();
+        Assert.Null(await _state.SelectAsync(DemoCharacters.AldricId));
+    }
 
     private static Character Aldric()
     {
@@ -29,9 +40,7 @@ public sealed class CharacterStateTests : IDisposable
     [Fact]
     public async Task Load_ReadsWholeCharacterAndKnownSpellsThroughApi()
     {
-        await _storage.SaveAsync(Aldric());
-
-        await _state.LoadAsync();
+        await LoadAldricAsync();
 
         var loaded = _state.Character!;
         Assert.Equal(DemoCharacters.AldricId, loaded.Id);
@@ -56,8 +65,7 @@ public sealed class CharacterStateTests : IDisposable
     [Fact]
     public async Task Apply_NotifiesAndSavesToServer()
     {
-        await _storage.SaveAsync(Aldric());
-        await _state.LoadAsync();
+        await LoadAldricAsync();
         int notified = 0;
         _state.Changed += () => notified++;
 
@@ -73,8 +81,7 @@ public sealed class CharacterStateTests : IDisposable
     [Fact]
     public async Task Apply_RapidChangesAllReachServer()
     {
-        await _storage.SaveAsync(Aldric());
-        await _state.LoadAsync();
+        await LoadAldricAsync();
 
         _state.Apply(c => c.TakeDamage(5));
         _state.Apply(c => c.TakeDamage(5));
@@ -88,8 +95,7 @@ public sealed class CharacterStateTests : IDisposable
     [Fact]
     public async Task TryApply_ErrorChangesNothingAndDoesNotSave()
     {
-        await _storage.SaveAsync(Aldric());
-        await _state.LoadAsync();
+        await LoadAldricAsync();
         var before = _state.Character!.UpdatedAt;
         int notified = 0;
         _state.Changed += () => notified++;
@@ -104,8 +110,7 @@ public sealed class CharacterStateTests : IDisposable
     [Fact]
     public async Task TryApply_SuccessSavesTurnAndEffects()
     {
-        await _storage.SaveAsync(Aldric());
-        await _state.LoadAsync();
+        await LoadAldricAsync();
         var shieldOfFaith = _state.Spells[Spell.SrdId("shield-of-faith")];
 
         Assert.Null(_state.TryApply(c => c.Cast(shieldOfFaith)));
@@ -121,13 +126,190 @@ public sealed class CharacterStateTests : IDisposable
     [Fact]
     public async Task Save_RejectedByServerSetsError()
     {
-        await _storage.SaveAsync(Aldric());
-        await _state.LoadAsync();
+        await LoadAldricAsync();
 
         _state.Apply(c => c.Name = "");
         await _state.WhenSaved;
 
         Assert.NotNull(_state.SaveError);
+    }
+
+    [Fact]
+    public async Task Load_WithoutRememberedChoiceLeavesNobodyActive()
+    {
+        await _storage.SaveAsync(Aldric());
+
+        await _state.LoadAsync();
+
+        Assert.True(_state.IsLoaded);
+        Assert.Single(_state.Characters);
+        Assert.Null(_state.Character);
+    }
+
+    [Fact]
+    public async Task Select_IsRememberedForNextLaunch()
+    {
+        await LoadAldricAsync();
+
+        var nextLaunch = NewState();
+        await nextLaunch.LoadAsync();
+
+        Assert.Equal(DemoCharacters.AldricId, nextLaunch.Character?.Id);
+        Assert.Equal(6, nextLaunch.Spells.Count);
+    }
+
+    [Fact]
+    public async Task Load_ForgetsChoiceOfDeletedCharacter()
+    {
+        _js.Storage["arcanum.activeCharacter"] = Guid.NewGuid().ToString();
+        await _storage.SaveAsync(Aldric());
+
+        await _state.LoadAsync();
+
+        Assert.Null(_state.Character);
+    }
+
+    [Fact]
+    public async Task Load_WorksWhenBrowserStorageIsForbidden()
+    {
+        _js.Fails = true;
+        await _storage.SaveAsync(Aldric());
+
+        await _state.LoadAsync();
+
+        Assert.True(_state.IsLoaded);
+        Assert.Null(_state.Character);
+        Assert.Null(await _state.SelectAsync(DemoCharacters.AldricId));
+        Assert.NotNull(_state.Character);
+    }
+
+    [Fact]
+    public async Task Load_OrdersByLastPlayed()
+    {
+        foreach (var character in DemoCharacters.All(DateTime.UtcNow))
+        {
+            await _storage.SaveAsync(character);
+        }
+
+        await _state.LoadAsync();
+
+        Assert.Equal("Сайрен Пепельный", _state.Characters[0].Name);
+        Assert.Equal("Сэр Алдрик Вейн", _state.Characters[1].Name);
+        Assert.Equal("Ива Лунный Шаг", _state.Characters[^1].Name);
+    }
+
+    [Fact]
+    public async Task Create_SavesToServerAndMakesActive()
+    {
+        await LoadAldricAsync();
+        int notified = 0;
+        _state.Changed += () => notified++;
+
+        var hero = NewHero();
+        Assert.Null(await _state.CreateAsync(hero));
+
+        Assert.Same(hero, _state.Character);
+        Assert.Equal([hero.Id, DemoCharacters.AldricId], _state.Characters.Select(c => c.Id));
+        Assert.Empty(_state.Spells);
+        Assert.Equal(1, notified);
+
+        // Новый персонаж есть на сервере и остаётся выбранным при следующем запуске.
+        var later = NewState();
+        await later.LoadAsync();
+        Assert.Equal(hero.Id, later.Character!.Id);
+        Assert.Equal("Солдат", later.Character.Background);
+        Assert.Equal(2, later.Characters.Count);
+    }
+
+    [Fact]
+    public async Task Create_RejectedByServerChangesNothing()
+    {
+        await LoadAldricAsync();
+        var nameless = NewHero();
+        nameless.Name = "";
+
+        Assert.NotNull(await _state.CreateAsync(nameless));
+
+        Assert.Equal(DemoCharacters.AldricId, _state.Character!.Id);
+        Assert.Single(_state.Characters);
+    }
+
+    [Fact]
+    public async Task Create_WorksBeforeListIsLoaded()
+    {
+        // Мастер создания можно открыть по прямой ссылке, не заходя на экран выбора.
+        var hero = NewHero();
+
+        Assert.Null(await _state.CreateAsync(hero));
+
+        Assert.Same(hero, _state.Character);
+        Assert.Equal(hero.Id.ToString(), _js.Storage["arcanum.activeCharacter"]);
+    }
+
+    private static Character NewHero()
+    {
+        var draft = new Arcanum.Domain.Creation.CharacterDraft { Name = "Тесса" };
+        draft.ChooseClass("fighter");
+        draft.ChooseBackground("soldier");
+        draft.ChooseSpecies("human");
+        Assert.Null(draft.FillQuick());
+        return draft.Build(new DateTime(2026, 11, 27, 12, 0, 0, DateTimeKind.Utc));
+    }
+
+    [Fact]
+    public async Task Duplicate_SavesCopyRightAfterOriginal()
+    {
+        foreach (var character in DemoCharacters.All(DateTime.UtcNow))
+        {
+            await _storage.SaveAsync(character);
+        }
+        await _state.LoadAsync();
+
+        Assert.Null(await _state.DuplicateAsync(DemoCharacters.AldricId));
+
+        var copy = _state.Characters[2];
+        Assert.Equal("Сэр Алдрик Вейн (копия)", copy.Name);
+        var saved = await _storage.GetAsync(copy.Id);
+        Assert.Equal(18, saved!.ArmorClass);
+        Assert.Equal(3, saved.SpecialActions.Count);
+        Assert.Equal(6, (await _storage.GetAllAsync()).Count);
+    }
+
+    [Fact]
+    public async Task Delete_RemovesEverywhereAndForgetsActive()
+    {
+        await LoadAldricAsync();
+
+        Assert.Null(await _state.DeleteAsync(DemoCharacters.AldricId));
+
+        Assert.Empty(_state.Characters);
+        Assert.Null(_state.Character);
+        Assert.Empty(_state.Spells);
+        Assert.Empty(_js.Storage);
+        Assert.Empty(await _storage.GetAllAsync());
+    }
+
+    [Fact]
+    public async Task Delete_OfOtherCharacterKeepsActive()
+    {
+        foreach (var character in DemoCharacters.All(DateTime.UtcNow))
+        {
+            await _storage.SaveAsync(character);
+        }
+        await _state.LoadAsync();
+        await _state.SelectAsync(DemoCharacters.AldricId);
+
+        await _state.DeleteAsync(_state.Characters.First(c => c.Name == "Ива Лунный Шаг").Id);
+
+        Assert.Equal(DemoCharacters.AldricId, _state.Character?.Id);
+        Assert.Equal(4, _state.Characters.Count);
+    }
+
+    [Fact]
+    public async Task Select_UnknownCharacterReturnsError()
+    {
+        await _state.LoadAsync();
+        Assert.NotNull(await _state.SelectAsync(Guid.NewGuid()));
     }
 
     [Fact]
