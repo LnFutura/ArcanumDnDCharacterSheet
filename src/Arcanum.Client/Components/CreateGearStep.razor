@@ -1,0 +1,66 @@
+@using Arcanum.Domain.Creation
+
+@if (Draft.Class is not { } cls)
+{
+    <div class="mk-empty">Сначала выберите класс.</div>
+}
+else
+{
+    <div class="mk-sec panel">
+        <div class="panel-label">От класса «@cls.Name»</div>
+        @for (int i = 0; i < cls.Kits.Length; i++)
+        {
+            int index = i;
+            <div class="mk-opt @(Draft.Kit == cls.Kits[index] ? "on" : "")" @onclick="() => Change(() => Draft.ChooseKit(index))">
+                <b>@CreateTexts.KitTitle(cls, index)</b>
+                <span>@cls.Kits[index].Describe()</span>
+            </div>
+        }
+        <div class="mk-opt @(Draft.Kit is null ? "on" : "")" @onclick="() => Change(() => Draft.ChooseKit(null))">
+            <b>@cls.GoldInsteadOfKit зм</b>
+            <span>Купить снаряжение самому</span>
+        </div>
+    </div>
+
+    <div class="mk-sec panel">
+        <div class="panel-label">От предыстории@(Draft.Background is { } named ? $" «{named.Name}»" : "")</div>
+        @if (Draft.Background is not { } background)
+        {
+            <div class="mk-note mk-note-top">Сначала выберите предысторию.</div>
+        }
+        else if (background.Kit is { } kit)
+        {
+            <div class="mk-opt @(Draft.TakesBackgroundGold ? "" : "on")" @onclick="() => Change(() => Draft.TakesBackgroundGold = false)">
+                <b>Набор предыстории</b>
+                <span>@kit.Describe()</span>
+            </div>
+            <div class="mk-opt @(Draft.TakesBackgroundGold ? "on" : "")" @onclick="() => Change(() => Draft.TakesBackgroundGold = true)">
+                <b>@BackgroundOption.GoldInsteadOfKit зм</b>
+                <span>Вместо набора</span>
+            </div>
+        }
+        else
+        {
+            <div class="mk-opt on">
+                <b>@BackgroundOption.GoldInsteadOfKit зм</b>
+                <span>Своя предыстория даёт золото вместо набора</span>
+            </div>
+        }
+    </div>
+
+    <div class="mk-facts mk-sec panel">
+        <div><span>КБ с этим снаряжением</span><b>@Draft.ArmorClass</b></div>
+        <div><span>Золото</span><b>@Draft.Gold зм</b></div>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public CharacterDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Change(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+}

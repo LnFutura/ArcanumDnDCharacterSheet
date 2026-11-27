@@ -1,0 +1,66 @@
+@using Arcanum.Domain.Creation
+
+<div class="mk-list">
+    @foreach (var option in CreationCatalog.Species)
+    {
+        bool isChosen = Draft.SpeciesId == option.Id;
+        <div class="mk-row @(isChosen ? "on" : "")" @onclick="() => Change(() => Draft.ChooseSpecies(option.Id))">
+            <div class="mk-row-top">
+                <span class="mk-row-n">@option.Name</span>
+                <span class="mk-row-ab">@option.Speed фт · @option.Size.ToLowerInvariant()</span>
+            </div>
+            @if (isChosen)
+            {
+                <div class="mk-row-more" @onclick:stopPropagation="true">
+                    <ul class="mk-traits">
+                        @foreach (var trait in option.Traits)
+                        {
+                            <li><b>@trait.Name.</b> @trait.Description</li>
+                        }
+                    </ul>
+                    @if (option.Lineages.Length > 0)
+                    {
+                        <div class="mk-sub-h">@option.LineageLabel</div>
+                        <div class="mk-chips">
+                            @foreach (var lineage in option.Lineages)
+                            {
+                                <CreateChip On="Draft.LineageId == lineage.Id" OnTap="() => Change(() => Draft.ChooseLineage(lineage.Id))">
+                                    @CreateTexts.Lineage(lineage)
+                                </CreateChip>
+                            }
+                        </div>
+                        @if (Draft.Lineage is { } chosen)
+                        {
+                            <div class="mk-note">@chosen.Trait.Description</div>
+                        }
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<div class="mk-sec panel">
+    <div class="panel-label">Языки</div>
+    <div class="mk-chips">
+        <CreateChip On="true" Off="true">@CreationCatalog.CommonLanguage</CreateChip>
+        @foreach (var language in CreationCatalog.Languages)
+        {
+            <CreateChip On="Draft.Languages.Contains(language)" OnTap="() => Change(() => Draft.ToggleLanguage(language))">
+                @language
+            </CreateChip>
+        }
+    </div>
+    <div class="mk-note">Общий и ещё @CreationCatalog.ExtraLanguages на выбор. Редкие языки, например Инфернальный, даёт только мастер игры.</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CharacterDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Change(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+}

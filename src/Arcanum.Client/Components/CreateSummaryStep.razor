@@ -1,0 +1,72 @@
+@using Arcanum.Domain.Creation
+
+@{
+    var missing = CreateTexts.Steps.Where(step => Draft.Missing(step) is not null).ToList();
+    var style = Draft.Class is { } chosen ? ClassStyle.For(chosen.Name) : null;
+    var masteries = Draft.MasteryOptions.Where(w => Draft.WeaponMasteries.Contains(w.Id)).Select(w => w.Name).ToList();
+    string subtitle = CreateTexts.Subtitle(Draft, withLineage: true);
+}
+
+@if (missing.Count > 0)
+{
+    <div class="mk-sec panel mk-warn">
+        <div class="panel-label">Осталось</div>
+        @foreach (var step in missing)
+        {
+            <div class="mk-warn-row" @onclick="() => Go.InvokeAsync(step)">
+                <b>@CreateTexts.StepTitle(step)</b><span>@Draft.Missing(step)</span><i>›</i>
+            </div>
+        }
+    </div>
+}
+
+<div class="mk-sum panel" style="--hue: @(style?.Hue ?? 82)">
+    <div class="mk-sum-art"><span class="mk-glyph lg">@(style?.Glyph ?? "?")</span></div>
+    <div class="mk-sum-name">@(string.IsNullOrWhiteSpace(Draft.Name) ? "Без имени" : Draft.Name.Trim())</div>
+    <div class="mk-sum-sub">@(subtitle == "" ? "—" : subtitle)</div>
+
+    <div class="mk-sum-stats">
+        <div><b>@(Draft.HitPoints?.ToString() ?? "—")</b><span>Хиты</span></div>
+        <div><b>@(Draft.ArmorClass?.ToString() ?? "—")</b><span>КБ</span></div>
+        <div><b>@(Draft.Modifier(AbilityType.Dexterity) is int initiative ? Format.Signed(initiative) : "—")</b><span>Иниц.</span></div>
+        <div><b>@(Draft.Speed?.ToString() ?? "—")</b><span>Скор.</span></div>
+    </div>
+
+    <div class="mk-sum-abs">
+        @foreach (var ability in CreateTexts.Abilities)
+        {
+            <div class="@(Draft.Class?.SavingThrows.Contains(ability) == true ? "save" : "")">
+                <span class="k">@Format.ShortName(ability)</span>
+                <b>@(Draft.Modifier(ability) is int modifier ? Format.Signed(modifier) : "—")</b>
+                <span class="s">@Draft.Score(ability)</span>
+            </div>
+        }
+    </div>
+
+    <div class="mk-facts">
+        <div><span>Навыки</span><b>@(Draft.Skills.Count > 0 ? CreateTexts.SkillList(Draft.Skills) : "—")</b></div>
+        <div><span>Языки</span><b>@string.Join(", ", Draft.Languages.Prepend(CreationCatalog.CommonLanguage))</b></div>
+        @if (Draft.Background is { } background)
+        {
+            <div><span>Черта</span><b>@background.Feat</b></div>
+        }
+        @if (masteries.Count > 0)
+        {
+            <div><span>Мастерство</span><b>@string.Join(", ", masteries)</b></div>
+        }
+        @if (Draft.Class is not null)
+        {
+            <div><span>Золото</span><b>@Draft.Gold зм</b></div>
+        }
+        @if (Draft.Alignment is { } alignment)
+        {
+            <div><span>Мировоззрение</span><b>@alignment</b></div>
+        }
+    </div>
+    <div class="mk-note">Характеристики с отметкой ◆ — спасброски класса.</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CharacterDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback<CreationStep> Go { get; set; }
+}

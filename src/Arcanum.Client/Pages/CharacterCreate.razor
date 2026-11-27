@@ -1,0 +1,244 @@
+@page "/characters/new"
+@layout BareLayout
+@implements IDisposable
+@using Arcanum.Client.Storage
+@using Arcanum.Domain.Creation
+@inject CharacterState State
+@inject DraftMemory Drafts
+@inject NavigationManager Navigation
+
+<PageTitle>Arcanum</PageTitle>
+
+<div class="mk">
+    <div class="mk-hdr">
+        <span class="mk-x" title="Закрыть" @onclick="Close">✕</span>
+        <span class="mk-title">Новый персонаж</span>
+        <span class="mk-quick" title="Заполнить остальное по рекомендациям" @onclick="FillQuick">Быстро</span>
+    </div>
+
+    @if (_draft is not { } draft)
+    {
+        <div class="cc-message"><p>Загрузка…</p></div>
+    }
+    else
+    {
+        var style = draft.Class is { } chosen ? ClassStyle.For(chosen.Name) : null;
+        string subtitle = CreateTexts.Subtitle(draft);
+        string? need = draft.Missing(_step);
+
+        <div class="mk-mini panel" style="--hue: @(style?.Hue ?? 82)">
+            <div class="mk-mini-ico"><span>@(style?.Glyph ?? "?")</span></div>
+            <div class="mk-mini-txt">
+                <div class="mk-mini-n">@(string.IsNullOrWhiteSpace(draft.Name) ? "Новый персонаж" : draft.Name.Trim())</div>
+                <div class="mk-mini-s">@(subtitle == "" ? "Выберите класс, чтобы начать" : subtitle)</div>
+                <div class="mk-mini-abs">
+                    @foreach (var ability in CreateTexts.Abilities)
+                    {
+                        <span>@Format.ShortName(ability)<b>@(draft.Modifier(ability) is int modifier ? Format.Signed(modifier) : "·")</b></span>
+                    }
+                </div>
+            </div>
+            <div class="mk-mini-st">
+                <div><b>@(draft.HitPoints?.ToString() ?? "—")</b><span>ХП</span></div>
+                <div><b>@(draft.ArmorClass?.ToString() ?? "—")</b><span>КБ</span></div>
+            </div>
+        </div>
+
+        <div class="mk-prog">
+            @foreach (var step in CreateTexts.Steps)
+            {
+                <span class="mk-dot @DotClass(draft, step)" title="@CreateTexts.StepTitle(step)" @onclick="() => Go(step)"></span>
+            }
+        </div>
+        <div class="mk-step-t">Шаг @((int)_step + 1) из @CreateTexts.Steps.Length · <b>@CreateTexts.StepTitle(_step)</b></div>
+
+        @* Ключ по шагу: новый шаг получает новый блок и открывается прокрученным к началу. *@
+        <div class="mk-body" @key="_step">
+            @switch (_step)
+            {
+                case CreationStep.Class:
+                    <CreateClassStep Draft="draft" Changed="Save" Say="Say" />
+                    break;
+                case CreationStep.Background:
+                    <CreateBackgroundStep Draft="draft" Changed="Save" />
+                    break;
+                case CreationStep.Species:
+                    <CreateSpeciesStep Draft="draft" Changed="Save" />
+                    break;
+                case CreationStep.Abilities:
+                    <CreateAbilitiesStep Draft="draft" Changed="Save" Say="Say" />
+                    break;
+                case CreationStep.ClassChoices:
+                    <CreateChoicesStep Draft="draft" Changed="Save" />
+                    break;
+                case CreationStep.Equipment:
+                    <CreateGearStep Draft="draft" Changed="Save" />
+                    break;
+                case CreationStep.Details:
+                    <CreateDetailsStep Draft="draft" Changed="Save" />
+                    break;
+                default:
+                    <CreateSummaryStep Draft="draft" Go="Go" />
+                    break;
+            }
+        </div>
+
+        <div class="mk-foot">
+            <div class="mk-need @(need is null ? "ok" : "")">
+                @(need is not null ? $"Нужно: {need}" : !IsLastStep ? "Готово ✓" : draft.IsComplete ? "Всё готово" : "")
+            </div>
+            <div class="mk-btns">
+                <div class="mk-back @(_step == CreateTexts.Steps[0] ? "off" : "")" @onclick="() => Go(_step - 1)">Назад</div>
+                @if (IsLastStep)
+                {
+                    <div class="mk-next @(draft.IsComplete && !_isCreating ? "" : "off")" @onclick="Create">Создать</div>
+                }
+                else
+                {
+                    <div class="mk-next" @onclick="() => Go(_step + 1)">Далее</div>
+                }
+            </div>
+        </div>
+    }
+
+    @if (_isClosing)
+    {
+        <div class="cs-menu panel mk-menu">
+            <div @onclick="Leave">Выйти, черновик сохранится</div>
+            <div class="danger" @onclick="Discard">Удалить черновик</div>
+            <div @onclick="() => _isClosing = false">Продолжить</div>
+        </div>
+    }
+
+    @if (_toast is not null)
+    {
+        <div class="mk-toast">@_toast</div>
+    }
+</div>
+
+@code {
+    private const string CharactersPage = "characters";
+    private static readonly TimeSpan ToastDuration = TimeSpan.FromSeconds(2.8);
+
+    private CharacterDraft? _draft;
+    private CreationStep _step;
+    private readonly HashSet<CreationStep> _seen = [CreationStep.Class];
+    private bool _isClosing;
+    private bool _isCreating;
+    private string? _toast;
+    private CancellationTokenSource? _toastTimer;
+
+    private bool IsLastStep => _step == CreateTexts.Steps[^1];
+
+    protected override async Task OnInitializedAsync()
+    {
+        var saved = await Drafts.GetAsync();
+        _draft = saved ?? new CharacterDraft();
+        if (saved is null || IsBlank(saved)) return;
+
+        // Продолжаем с первого незаполненного шага: пройденные до него уже отмечены.
+        var next = CreateTexts.Steps.FirstOrDefault(step => saved.Missing(step) is not null, CreateTexts.Steps[^1]);
+        foreach (var step in CreateTexts.Steps.TakeWhile(step => step != next)) _seen.Add(step);
+        Go(next);
+        Say("Продолжаем сохранённый черновик.");
+    }
+
+    // Точка шага: текущий, заполненный или с пробелами. Незаполненным считается только шаг, где уже были.
+    private string DotClass(CharacterDraft draft, CreationStep step)
+    {
+        bool isLast = step == CreateTexts.Steps[^1];
+        if (step == _step) return "cur" + (!isLast && _seen.Contains(step) && draft.Missing(step) is null ? " done" : "");
+        if (isLast || !_seen.Contains(step)) return "";
+        return draft.Missing(step) is null ? "done" : "bad";
+    }
+
+    private void Go(CreationStep step)
+    {
+        if (!Enum.IsDefined(step)) return;
+        _step = step;
+        _seen.Add(step);
+    }
+
+    private Task Save() => _draft is null ? Task.CompletedTask : Drafts.SetAsync(_draft);
+
+    private async Task FillQuick()
+    {
+        if (_draft is null) return;
+
+        var error = _draft.FillQuick();
+        if (error is not null)
+        {
+            Say(error);
+            return;
+        }
+
+        foreach (var step in CreateTexts.Steps) _seen.Add(step);
+        Go(CreationStep.Details);
+        Say("Остальное заполнено по рекомендациям: осталось имя.");
+        await Save();
+    }
+
+    private async Task Create()
+    {
+        if (_draft is null || _isCreating) return;
+        if (!_draft.IsComplete)
+        {
+            Say("Не всё заполнено: смотрите «Осталось».");
+            return;
+        }
+
+        _isCreating = true;
+        var error = await State.CreateAsync(_draft.Build(DateTime.UtcNow));
+        _isCreating = false;
+        if (error is not null)
+        {
+            Say(error);
+            return;
+        }
+
+        await Drafts.ClearAsync();
+        Navigation.NavigateTo(CharactersPage);
+    }
+
+    // Пустой черновик хранить незачем, поэтому о нём и не спрашиваем.
+    private void Close()
+    {
+        if (_draft is null || IsBlank(_draft)) Leave();
+        else _isClosing = !_isClosing;
+    }
+
+    private void Leave() => Navigation.NavigateTo(CharactersPage);
+
+    private async Task Discard()
+    {
+        await Drafts.ClearAsync();
+        Leave();
+    }
+
+    private static bool IsBlank(CharacterDraft draft) =>
+        draft.ClassId is null && draft.BackgroundId is null && draft.SpeciesId is null && string.IsNullOrWhiteSpace(draft.Name);
+
+    private void Say(string text)
+    {
+        _toastTimer?.Cancel();
+        _toast = text;
+        _toastTimer = new CancellationTokenSource();
+        _ = HideToastLaterAsync(_toastTimer.Token);
+    }
+
+    private async Task HideToastLaterAsync(CancellationToken cancellation)
+    {
+        try
+        {
+            await Task.Delay(ToastDuration, cancellation);
+            _toast = null;
+            StateHasChanged();
+        }
+        catch (TaskCanceledException)
+        {
+            // Сообщение заменили новым, оно закроется по своему таймеру.
+        }
+    }
+
+    public void Dispose() => _toastTimer?.Cancel();
+}

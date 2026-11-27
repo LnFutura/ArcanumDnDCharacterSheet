@@ -1,0 +1,14 @@
+<span class="mk-chip @(On ? "on" : "") @(Off ? "off" : "")" title="@Title" @onclick="Tap">@ChildContent</span>
+
+@code {
+    [Parameter] public bool On { get; set; }
+
+    /// <summary>Вариант недоступен: показан бледным и на нажатие не отвечает.</summary>
+    [Parameter] public bool Off { get; set; }
+
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public EventCallback OnTap { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private Task Tap() => Off ? Task.CompletedTask : OnTap.InvokeAsync();
+}

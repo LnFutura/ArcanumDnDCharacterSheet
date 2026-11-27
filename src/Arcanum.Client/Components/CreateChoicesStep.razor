@@ -1,0 +1,106 @@
+@using Arcanum.Domain.Creation
+
+@if (Draft.Class is not { } cls)
+{
+    <div class="mk-empty">Сначала выберите класс.</div>
+}
+else
+{
+    <div class="mk-sec panel">
+        <div class="panel-label">Навыки</div>
+        @if (Draft.BackgroundSkills.Count > 0)
+        {
+            <div class="mk-fixed">От предыстории: @CreateTexts.SkillList(Draft.BackgroundSkills)</div>
+        }
+
+        @if (Draft.Species is { SkillChoice: { } choice } species)
+        {
+            <div class="mk-bonus-l">@choice.Source (@species.Name.ToLowerInvariant()): выберите один</div>
+            <div class="mk-chips">
+                @foreach (var skill in Draft.SpeciesSkillOptions)
+                {
+                    bool isTaken = Draft.IsGivenBeforeSpecies(skill);
+                    <CreateChip On="Draft.SpeciesSkill == skill" Off="isTaken" Title="@(isTaken ? "уже есть" : null)"
+                                OnTap="() => Change(() => Draft.ChooseSpeciesSkill(skill))">
+                        @Format.SkillName(skill)
+                    </CreateChip>
+                }
+            </div>
+        }
+
+        <div class="mk-bonus-l">Класс «@cls.Name»: выберите @cls.SkillCount · выбрано @Draft.ClassSkills.Count</div>
+        <div class="mk-chips">
+            @foreach (var skill in Draft.ClassSkillOptions)
+            {
+                bool isTaken = Draft.IsGivenBeforeClass(skill);
+                <CreateChip On="Draft.ClassSkills.Contains(skill)" Off="isTaken" Title="@(isTaken ? "уже есть" : null)"
+                            OnTap="() => Change(() => Draft.ToggleClassSkill(skill))">
+                    @Format.SkillName(skill)@(isTaken ? " ✓" : "")
+                </CreateChip>
+            }
+        </div>
+        <div class="mk-note">Навык, который уже дали предыстория или вид, повторно не выбирается.</div>
+    </div>
+
+    @if (cls.WeaponMasteryCount > 0)
+    {
+        <div class="mk-sec panel">
+            <div class="panel-label">Мастерство оружия · @Draft.WeaponMasteries.Count из @cls.WeaponMasteryCount</div>
+            <div class="mk-chips">
+                @foreach (var weapon in Draft.MasteryOptions)
+                {
+                    <CreateChip On="Draft.WeaponMasteries.Contains(weapon.Id)" Title="@weapon.Mastery.Title()"
+                                OnTap="() => Change(() => Draft.ToggleMastery(weapon.Id))">
+                        @weapon.Name
+                    </CreateChip>
+                }
+            </div>
+            @foreach (var weapon in Draft.MasteryOptions.Where(w => Draft.WeaponMasteries.Contains(w.Id)))
+            {
+                <div class="mk-note"><b>@weapon.Name, «@weapon.Mastery.Title()»:</b> @weapon.Mastery.Description()</div>
+            }
+            <div class="mk-note">Свойство мастерства действует только с выбранными видами оружия.</div>
+        </div>
+    }
+
+    @if (cls.SpellcastingAbility is AbilityType spellcasting)
+    {
+        <div class="mk-sec panel">
+            <div class="panel-label">Заклинания</div>
+            <div class="mk-facts">
+                <div><span>Заклинательная характеристика</span><b>@Format.FullName(spellcasting)</b></div>
+                @if (cls.Cantrips > 0)
+                {
+                    <div><span>Заговоры</span><b>@cls.Cantrips</b></div>
+                }
+                <div><span>Подготовленные 1-го уровня</span><b>@cls.PreparedSpells</b></div>
+                <div><span>Ячейки 1-го уровня</span><b>@cls.SpellSlots</b></div>
+            </div>
+            <div class="mk-note">Сами заклинания выбираются на вкладке «Магия» после создания.</div>
+        </div>
+    }
+
+    @if (Draft.Background is { } background)
+    {
+        string description = CreationCatalog.FeatDescription(background.Feat);
+        <div class="mk-sec panel">
+            <div class="panel-label">Черта происхождения</div>
+            <div class="mk-fixed">@background.Feat</div>
+            @if (description != "")
+            {
+                <div class="mk-note">@description</div>
+            }
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public CharacterDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task Change(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+}

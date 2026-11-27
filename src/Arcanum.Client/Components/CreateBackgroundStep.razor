@@ -1,0 +1,112 @@
+@using Arcanum.Domain.Creation
+
+<div class="mk-list">
+    <div class="mk-hint">
+        В списке предыстории из свободных правил. Предыстория из другой книги вводится как своя.
+        @if (Draft.Class is { } cls)
+        {
+            <text> ★ — повышает главную характеристику класса «@cls.Name».</text>
+        }
+    </div>
+
+    @foreach (var option in CreationCatalog.Backgrounds)
+    {
+        bool isChosen = Draft.BackgroundId == option.Id;
+        <div class="mk-row @(isChosen ? "on" : "")" @onclick="() => Choose(option.Id)">
+            <div class="mk-row-top">
+                <span class="mk-row-n">
+                    @option.Name
+                    @if (FitsClass(option))
+                    {
+                        <i class="mk-fit">★</i>
+                    }
+                </span>
+                <span class="mk-row-ab">@CreateTexts.AbilityList(option.Abilities)</span>
+            </div>
+            <div class="mk-row-s">Черта: @option.Feat</div>
+            @if (isChosen)
+            {
+                <div class="mk-row-more">
+                    Навыки: @CreateTexts.SkillList(option.Skills)<br />
+                    Инструмент: @option.Tool<br />
+                    Прибавки: +2 и +1 или +1 к трём из @CreateTexts.AbilityList(option.Abilities)
+                </div>
+            }
+        </div>
+    }
+
+    <div class="mk-row @(Draft.IsCustomBackground ? "on" : "")" @onclick="() => Choose(CharacterDraft.CustomBackgroundId)">
+        <div class="mk-row-top">
+            <span class="mk-row-n">Своя предыстория</span>
+            <span class="mk-row-ab">на выбор</span>
+        </div>
+        <div class="mk-row-s">Три характеристики, два навыка, черта и инструмент. Вместо набора 50 зм.</div>
+        @if (Draft.IsCustomBackground)
+        {
+            var custom = Draft.Custom;
+            <div class="mk-row-more" @onclick:stopPropagation="true">
+                <div class="mk-sub-h">Название</div>
+                <input class="mk-input" value="@custom.Name" placeholder="Например, Моряк" maxlength="60"
+                       @oninput="e => Edit(() => custom.Name = Text(e))" />
+
+                <div class="mk-sub-h">Характеристики · @custom.Abilities.Count из @CustomBackground.AbilityCount</div>
+                <div class="mk-chips">
+                    @foreach (var ability in CreateTexts.Abilities)
+                    {
+                        <CreateChip On="custom.Abilities.Contains(ability)" OnTap="() => Edit(() => Draft.ToggleCustomAbility(ability))">
+                            @Format.FullName(ability)
+                        </CreateChip>
+                    }
+                </div>
+
+                <div class="mk-sub-h">Навыки · @custom.Skills.Count из @CustomBackground.SkillCount</div>
+                <div class="mk-chips">
+                    @foreach (var skill in Enum.GetValues<Skill>())
+                    {
+                        <CreateChip On="custom.Skills.Contains(skill)" OnTap="() => Edit(() => Draft.ToggleCustomSkill(skill))">
+                            @Format.SkillName(skill)
+                        </CreateChip>
+                    }
+                </div>
+
+                <div class="mk-sub-h">Черта происхождения</div>
+                <div class="mk-chips">
+                    @foreach (var feat in CreationCatalog.OriginFeats)
+                    {
+                        <CreateChip On="custom.Feat == feat.Name" Title="@feat.Description" OnTap="() => Edit(() => custom.Feat = feat.Name)">
+                            @feat.Name
+                        </CreateChip>
+                    }
+                </div>
+                <input class="mk-input mk-gap" value="@custom.Feat" placeholder="или название черты из книги" maxlength="80"
+                       @oninput="e => Edit(() => custom.Feat = Text(e))" />
+
+                <div class="mk-sub-h">Инструмент</div>
+                <input class="mk-input" value="@custom.Tool" placeholder="Необязательно" maxlength="80"
+                       @oninput="e => Edit(() => custom.Tool = Text(e))" />
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CharacterDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private bool FitsClass(BackgroundOption background) =>
+        Draft.Class is { } cls && cls.PrimaryAbilities.Any(background.Abilities.Contains);
+
+    private Task Choose(string id)
+    {
+        Draft.ChooseBackground(id);
+        return Changed.InvokeAsync();
+    }
+
+    private Task Edit(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value as string ?? "";
+}

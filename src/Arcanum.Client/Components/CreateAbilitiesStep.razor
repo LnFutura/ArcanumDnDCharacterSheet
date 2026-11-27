@@ -1,0 +1,158 @@
+@using Arcanum.Domain.Creation
+
+<div class="mk-seg">
+    @foreach (var method in Enum.GetValues<AbilityMethod>())
+    {
+        <span class="mk-seg-b @(Draft.Method == method ? "on" : "")" @onclick="() => Change(() => Draft.SetMethod(method))">
+            @CreateTexts.MethodTitle(method)
+        </span>
+    }
+</div>
+
+@if (Draft.Method == AbilityMethod.Rolled)
+{
+    <div class="mk-sec panel">
+        <div class="panel-label">Ваши броски</div>
+        <div class="mk-note mk-note-top">Бросьте 4к6, отбросьте меньший кубик, запишите сумму. Так шесть раз.</div>
+        <div class="mk-rolls">
+            @for (int i = 0; i < _rollTexts.Length; i++)
+            {
+                int index = i;
+                bool isBad = _rollTexts[index] != "" && Draft.Rolls[index] is null;
+                <input class="mk-roll @(isBad ? "bad" : "")" inputmode="numeric" maxlength="2" placeholder="@($"#{index + 1}")"
+                       value="@_rollTexts[index]" @oninput="e => SetRoll(index, e)" />
+            }
+        </div>
+    </div>
+}
+
+<div class="mk-sec panel">
+    <div class="mk-sec-h">
+        <span class="panel-label mk-label-flat">
+            @(IsPointBuy ? $"Покупка: осталось {Draft.PointsLeft} из {CreationCatalog.PointBudget}" : "Распределение")
+        </span>
+        <span class="mk-link" @onclick="Recommend">Рекомендуемо</span>
+    </div>
+
+    @{ var pool = Draft.Pool; }
+    @foreach (var ability in CreateTexts.Abilities)
+    {
+        int index = (int)ability;
+        int bonus = Draft.Bonus(ability);
+        <div class="mk-ab @(Draft.Class?.PrimaryAbilities.Contains(ability) == true ? "prim" : "")">
+            <span class="mk-ab-k">@Format.ShortName(ability)</span>
+            @if (IsPointBuy)
+            {
+                <div class="mk-buy">
+                    <div class="mk-step" @onclick="() => Change(() => Draft.Buy(ability, -1))">−</div>
+                    <span class="mk-buy-v">@Draft.Bought[index]</span>
+                    <div class="mk-step" @onclick="() => Change(() => Draft.Buy(ability, 1))">+</div>
+                    <span class="mk-buy-c">@CreationCatalog.PointCost(Draft.Bought[index]) оч.</span>
+                </div>
+            }
+            else
+            {
+                <div class="mk-vals">
+                    @for (int i = 0; i < pool.Count; i++)
+                    {
+                        int slot = i;
+                        bool isMine = Draft.Assigned[index] == slot;
+                        bool isTaken = !isMine && Draft.Assigned.Contains(slot);
+                        <span class="mk-v @(isMine ? "on" : "") @(isTaken ? "used" : "") @(pool[slot] is null ? "empty" : "")"
+                              @onclick="() => Change(() => Draft.Assign(ability, slot))">@(pool[slot]?.ToString() ?? "·")</span>
+                    }
+                </div>
+            }
+            <span class="mk-ab-f">
+                @if (Draft.Score(ability) is int score)
+                {
+                    @score
+                    @if (bonus > 0)
+                    {
+                        <sup>+@bonus</sup>
+                    }
+                    <small> @Format.Signed(Draft.Modifier(ability) ?? 0)</small>
+                }
+                else
+                {
+                    <text>—</text>
+                }
+            </span>
+        </div>
+    }
+</div>
+
+<div class="mk-sec panel">
+    <div class="panel-label">Прибавки предыстории@(Draft.Background is { } named ? $" · {named.Name}" : "")</div>
+    @if (Draft.Background is not { } background)
+    {
+        <div class="mk-note mk-note-top">Сначала выберите предысторию: она определяет, какие три характеристики можно повысить.</div>
+    }
+    else
+    {
+        <div class="mk-chips">
+            <CreateChip On="!Draft.SpreadsBonus" OnTap="() => Change(() => Draft.SpreadsBonus = false)">+2 и +1</CreateChip>
+            <CreateChip On="Draft.SpreadsBonus" OnTap="() => Change(() => Draft.SpreadsBonus = true)">+1 к трём</CreateChip>
+        </div>
+        @if (Draft.SpreadsBonus)
+        {
+            <div class="mk-note">+1 к каждой: @CreateTexts.AbilityNames(background.Abilities).</div>
+        }
+        else
+        {
+            <div class="mk-bonus-l">+2 к</div>
+            <div class="mk-chips">
+                @foreach (var ability in background.Abilities)
+                {
+                    <CreateChip On="Draft.PlusTwo == ability" OnTap="() => Change(() => Draft.SetPlusTwo(ability))">@Format.FullName(ability)</CreateChip>
+                }
+            </div>
+            <div class="mk-bonus-l">+1 к</div>
+            <div class="mk-chips">
+                @foreach (var ability in background.Abilities)
+                {
+                    <CreateChip On="Draft.PlusOne == ability" Off="Draft.PlusTwo == ability" OnTap="() => Change(() => Draft.SetPlusOne(ability))">@Format.FullName(ability)</CreateChip>
+                }
+            </div>
+        }
+        <div class="mk-note">Итог не может быть больше @CreationCatalog.MaxStartingScore.</div>
+    }
+</div>
+
+@code {
+    // Текст в полях бросков живёт здесь: в черновик попадает только допустимое число,
+    // а недописанное «1» из «15» должно оставаться на экране.
+    private string[] _rollTexts = [];
+
+    [Parameter, EditorRequired] public CharacterDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<string> Say { get; set; }
+
+    private bool IsPointBuy => Draft.Method == AbilityMethod.PointBuy;
+
+    protected override void OnInitialized()
+    {
+        _rollTexts = Draft.Rolls.Select(roll => roll?.ToString() ?? "").ToArray();
+    }
+
+    private Task Change(Action change)
+    {
+        change();
+        return Changed.InvokeAsync();
+    }
+
+    private Task SetRoll(int index, ChangeEventArgs e)
+    {
+        string digits = new((e.Value as string ?? "").Where(char.IsAsciiDigit).ToArray());
+        _rollTexts[index] = digits;
+        Draft.SetRoll(index, int.TryParse(digits, out int value) ? value : null);
+        return Changed.InvokeAsync();
+    }
+
+    private async Task Recommend()
+    {
+        var error = Draft.Recommend();
+        await Say.InvokeAsync(error ?? $"Распределено по рекомендации для класса «{Draft.Class!.Name}».");
+        await Changed.InvokeAsync();
+    }
+}

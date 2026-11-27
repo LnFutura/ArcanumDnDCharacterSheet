@@ -1,0 +1,50 @@
+@using Arcanum.Domain.Creation
+
+@if (Draft.Class is { } chosen)
+{
+    var style = ClassStyle.For(chosen.Name);
+    <div class="mk-detail panel" style="--hue: @style.Hue">
+        <div class="mk-detail-h"><span class="mk-glyph sm">@style.Glyph</span>@chosen.Name</div>
+        <div class="mk-facts">
+            <div><span>Кость хитов</span><b>@($"к{chosen.HitDie}")</b></div>
+            <div><span>Главное</span><b>@CreateTexts.AbilityList(chosen.PrimaryAbilities)</b></div>
+            <div><span>Спасброски</span><b>@CreateTexts.AbilityList(chosen.SavingThrows)</b></div>
+            <div><span>Навыки</span><b>@chosen.SkillCount на выбор</b></div>
+            @if (chosen.WeaponMasteryCount > 0)
+            {
+                <div><span>Мастерство оружия</span><b>@chosen.WeaponMasteryCount</b></div>
+            }
+            @if (chosen.SpellcastingAbility is not null)
+            {
+                <div><span>Заклинания</span><b>@CreateTexts.Spells(chosen)</b></div>
+            }
+        </div>
+    </div>
+}
+
+<div class="mk-grid">
+    @foreach (var option in CreationCatalog.Classes)
+    {
+        var style = ClassStyle.For(option.Name);
+        <div class="mk-tile @(Draft.ClassId == option.Id ? "on" : "")" style="--hue: @style.Hue" @onclick="() => Choose(option.Id)">
+            <span class="mk-glyph">@style.Glyph</span>
+            <span class="mk-tile-n">@option.Name</span>
+            <span class="mk-tile-s">@($"к{option.HitDie}") · @CreateTexts.AbilityList(option.PrimaryAbilities)</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public CharacterDraft Draft { get; set; } = default!;
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<string> Say { get; set; }
+
+    private async Task Choose(string id)
+    {
+        if (Draft.ChooseClass(id))
+        {
+            await Say.InvokeAsync("Класс сменился: навыки и мастерство нужно выбрать заново.");
+        }
+        await Changed.InvokeAsync();
+    }
+}
