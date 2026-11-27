@@ -27,6 +27,43 @@ public class ValidationTests
     }
 
     [Fact]
+    public void SameSkillTwice_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.SkillProficiencies = [Skill.Athletics, Skill.Religion, Skill.Athletics];
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void NegativeGold_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Gold = -1;
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void BlankLineInLists_IsInvalid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Languages = ["Общий", " "];
+        Assert.NotEmpty(character.Validate());
+    }
+
+    [Fact]
+    public void FilledOriginFields_AreValid()
+    {
+        var character = TestCharacters.Paladin();
+        character.Background = "Солдат";
+        character.Lineage = "Красный дракон";
+        character.SkillProficiencies = [Skill.Athletics, Skill.Intimidation];
+        character.Languages = ["Общий", "Драконий"];
+        character.Equipment = ["Набор священника"];
+        character.Gold = 9;
+        Assert.Empty(character.Validate());
+    }
+
+    [Fact]
     public void EmptyName_IsInvalid()
     {
         var character = TestCharacters.Paladin();

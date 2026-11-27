@@ -1,10 +1,28 @@
 namespace Arcanum.Domain;
 
-/// <summary>Демо-персонаж для первого запуска и разработки: сэр Алдрик Вейн из дизайна прототипа.</summary>
+/// <summary>Демо-персонажи для первого запуска и разработки, из макета экрана выбора.</summary>
 public static class DemoCharacters
 {
     // Постоянный Id: и телефон, и сервер создают одного и того же демо-персонажа, а не двух разных.
     public static readonly Guid AldricId = new("a1d71c00-0000-4000-8000-000000000001");
+
+    /// <summary>Все демо-персонажи. Время правки в прошлом, чтобы на экране выбора было что показать.</summary>
+    public static List<Character> All(DateTime now)
+    {
+        var characters = new (Character Character, TimeSpan Age)[]
+        {
+            (Cyren(), TimeSpan.FromDays(1)),
+            (Aldric(), TimeSpan.FromDays(3)),
+            (Myrra(), TimeSpan.FromDays(3.1)),
+            (Brokk(), TimeSpan.FromDays(14)),
+            (Iva(), TimeSpan.FromDays(30)),
+        };
+        foreach (var (character, age) in characters)
+        {
+            character.UpdatedAt = now - age;
+        }
+        return characters.Select(c => c.Character).ToList();
+    }
 
     public static Character Aldric()
     {
@@ -22,6 +40,7 @@ public static class DemoCharacters
             Level = 6,
             HitDie = 10,
             Speed = 30,
+            Campaign = "Тени Барового",
             AttacksPerAction = 2,
             SaveBonusAbility = AbilityType.Charisma,
             HasHeroicInspiration = true,
@@ -103,5 +122,153 @@ public static class DemoCharacters
                 new() { Name = "Находчивость", Description = "Человек получает Героическое вдохновение после каждого долгого отдыха." },
             ],
         };
+    }
+
+    private static Character Cyren() => new()
+    {
+        Id = new("c7e10000-0000-4000-8000-000000000002"),
+        Name = "Сайрен Пепельный",
+        Species = "Тифлинг",
+        CharacterClass = "Волшебник",
+        Subclass = "Школа воплощения",
+        Level = 7,
+        HitDie = 6,
+        Campaign = "Тени Барового",
+        Abilities = Scores(8, 14, 14, 18, 12, 10, AbilityType.Intelligence, AbilityType.Wisdom),
+        HitPoints = new() { Current = 40, Max = 44 },
+        Spellcasting = new()
+        {
+            Ability = AbilityType.Intelligence,
+            SlotLevels =
+            [
+                new() { Level = 1, Current = 4, Max = 4 },
+                new() { Level = 2, Current = 3, Max = 3 },
+                new() { Level = 3, Current = 3, Max = 3 },
+                new() { Level = 4, Current = 1, Max = 1 },
+            ],
+            KnownSpellIds = new[] { "fire-bolt", "magic-missile", "shield", "misty-step", "fireball" }
+                .Select(Spell.SrdId).ToList(),
+        },
+        Weapons =
+        [
+            new() { Name = "Кинжал", Ability = AbilityType.Dexterity, DamageDice = "1d4", DamageType = DamageType.Piercing, Range = "5 фт", Description = "Фехтовальное лёгкое оружие." },
+        ],
+    };
+
+    private static Character Myrra() => new()
+    {
+        Id = new("c7e10000-0000-4000-8000-000000000003"),
+        Name = "Мирра Тенелист",
+        Species = "Эльф",
+        CharacterClass = "Колдун",
+        Subclass = "Великий Древний",
+        Level = 5,
+        HitDie = 8,
+        Campaign = "Тени Барового",
+        SkillProficiencies = [Skill.Perception],
+        Abilities = Scores(8, 14, 14, 12, 10, 18, AbilityType.Wisdom, AbilityType.Charisma),
+        HitPoints = new() { Current = 31, Max = 38 },
+        ArmorParts =
+        [
+            new() { Name = "Кожаный доспех", Value = 11 },
+            new() { Name = "Ловкость", Value = 2 },
+        ],
+        Spellcasting = new()
+        {
+            Ability = AbilityType.Charisma,
+            RestoresSlotsOnShortRest = true,
+            SlotLevels = [new() { Level = 3, Current = 2, Max = 2 }],
+            KnownSpellIds = new[] { "eldritch-blast", "hex", "misty-step", "counterspell" }
+                .Select(Spell.SrdId).ToList(),
+        },
+        Weapons =
+        [
+            new() { Name = "Кинжал", Ability = AbilityType.Dexterity, DamageDice = "1d4", DamageType = DamageType.Piercing, Range = "5 фт", Description = "Фехтовальное лёгкое оружие." },
+        ],
+    };
+
+    private static Character Brokk()
+    {
+        var rage = new Resource { Name = "Ярость", Current = 3, Max = 3, Recharge = RechargeType.OneOnShortRest };
+
+        return new Character
+        {
+            Id = new("c7e10000-0000-4000-8000-000000000004"),
+            Name = "Брокк Железнобокий",
+            Species = "Дварф",
+            CharacterClass = "Варвар",
+            Subclass = "Путь Берсерка",
+            Level = 4,
+            HitDie = 12,
+            Campaign = "Ваншот «Логово гоблинов»",
+            Abilities = Scores(17, 13, 16, 8, 12, 10, AbilityType.Strength, AbilityType.Constitution),
+            HitPoints = new() { Current = 0, Max = 45 },
+            ArmorParts =
+            [
+                new() { Name = "Нагрудник", Value = 14 },
+                new() { Name = "Ловкость", Value = 1 },
+            ],
+            Resources = [rage],
+            SpecialActions =
+            [
+                new()
+                {
+                    Name = "Ярость", Icon = "⚒\uFE0E", Kind = ActionKind.BonusAction, ResourceId = rage.Id, EffectMinutes = 10,
+                    Description = "Сопротивление дробящему, колющему и рубящему урону, бонус к урону в ближнем бою и преимущество на проверки и спасброски Силы.",
+                },
+            ],
+            Weapons =
+            [
+                new() { Name = "Секира", DamageDice = "1d12", DamageType = DamageType.Slashing, Range = "5 фт", Description = "Двуручное тяжёлое оружие." },
+                new() { Name = "Ручной топор", DamageDice = "1d6", DamageType = DamageType.Slashing, IsMelee = false, Range = "20/60 фт", Description = "Лёгкое метательное оружие." },
+            ],
+        };
+    }
+
+    private static Character Iva() => new()
+    {
+        Id = new("c7e10000-0000-4000-8000-000000000005"),
+        Name = "Ива Лунный Шаг",
+        Species = "Полурослик",
+        CharacterClass = "Плут",
+        Subclass = "Вор",
+        Level = 3,
+        HitDie = 8,
+        Campaign = "Подземелья Феруна",
+        SkillProficiencies = [Skill.Perception],
+        Abilities = Scores(8, 17, 12, 13, 12, 14, AbilityType.Dexterity, AbilityType.Intelligence),
+        HitPoints = new() { Current = 21, Max = 21 },
+        ArmorParts =
+        [
+            new() { Name = "Кожаный доспех", Value = 11 },
+            new() { Name = "Ловкость", Value = 3 },
+        ],
+        Weapons =
+        [
+            new() { Name = "Рапира", Ability = AbilityType.Dexterity, DamageDice = "1d8", DamageType = DamageType.Piercing, Range = "5 фт", Description = "Фехтовальное оружие." },
+            new() { Name = "Короткий лук", Ability = AbilityType.Dexterity, DamageDice = "1d6", DamageType = DamageType.Piercing, IsMelee = false, Range = "80/320 фт", Description = "Дальнобойное двуручное оружие." },
+        ],
+        Features =
+        [
+            new() { Name = "Скрытая атака", Description = "Раз в ход дополнительно 2к6 урона, если у атаки есть преимущество или рядом с целью союзник." },
+        ],
+    };
+
+    private static Abilities Scores(int strength, int dexterity, int constitution, int intelligence, int wisdom, int charisma, params AbilityType[] saves)
+    {
+        var abilities = new Abilities
+        {
+            Strength = new() { Score = strength },
+            Dexterity = new() { Score = dexterity },
+            Constitution = new() { Score = constitution },
+            Intelligence = new() { Score = intelligence },
+            Wisdom = new() { Score = wisdom },
+            Charisma = new() { Score = charisma },
+        };
+        foreach (var save in saves)
+        {
+            abilities.Get(save).IsSaveProficient = true;
+        }
+        return abilities;
     }
 }

@@ -66,6 +66,14 @@ public class SrdImportTests
     }
 
     [Fact]
+    public void AllDemoCharacterSpells_ExistInCatalog()
+    {
+        var catalog = SrdImport.Read().Select(s => s.Id).ToHashSet();
+        var known = DemoCharacters.All(DateTime.UtcNow).SelectMany(c => c.Spellcasting?.KnownSpellIds ?? []);
+        Assert.All(known, id => Assert.Contains(id, catalog));
+    }
+
+    [Fact]
     public void ImportIfEmpty_RunsOnlyOnce()
     {
         using var database = new TestDatabase();

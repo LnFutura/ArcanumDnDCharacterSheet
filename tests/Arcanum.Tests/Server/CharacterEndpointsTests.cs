@@ -50,6 +50,41 @@ public class CharacterEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Put_KeepsOriginFieldsAndLists()
+    {
+        var aldric = Aldric();
+        aldric.Background = "Солдат";
+        aldric.Gold = 9;
+        aldric.SkillProficiencies = [Skill.Athletics, Skill.Intimidation];
+        aldric.Languages = ["Общий", "Драконий"];
+        aldric.Equipment = ["Набор священника"];
+
+        await Put(aldric);
+
+        var loaded = await _client.GetFromJsonAsync<Character>($"/api/characters/{aldric.Id}", ApiFactory.Json);
+        Assert.Equal("Солдат", loaded!.Background);
+        Assert.Equal(9, loaded.Gold);
+        Assert.Equal([Skill.Athletics, Skill.Intimidation], loaded.SkillProficiencies);
+        Assert.Equal(["Общий", "Драконий"], loaded.Languages);
+        Assert.Equal(["Набор священника"], loaded.Equipment);
+
+        // Клиент получает навыки названиями, а не номерами.
+        var json = await _client.GetStringAsync($"/api/characters/{aldric.Id}");
+        Assert.Contains("\"skillProficiencies\":[\"Athletics\",\"Intimidation\"]", json);
+    }
+
+    [Fact]
+    public async Task Put_SameSkillTwice_IsRejected()
+    {
+        var aldric = Aldric();
+        aldric.SkillProficiencies = [Skill.Athletics, Skill.Athletics];
+
+        var response = await Put(aldric);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Put_NewerVersionReplaces()
     {
         await Put(Aldric());

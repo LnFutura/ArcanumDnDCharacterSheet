@@ -23,14 +23,36 @@ namespace Arcanum.Server.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Alignment")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Appearance")
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("AttacksPerAction")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Background")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Biography")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Campaign")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("CharacterClass")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("Equipment")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("GainsInspirationOnLongRest")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Gold")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("HasHeroicInspiration")
@@ -39,14 +61,25 @@ namespace Arcanum.Server.Data.Migrations
                     b.Property<int>("HitDie")
                         .HasColumnType("INTEGER");
 
+                    b.PrimitiveCollection<string>("Languages")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<int>("Level")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("Lineage")
+                        .HasColumnType("TEXT");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SaveBonusAbility")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("SkillProficiencies")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Species")
@@ -59,7 +92,15 @@ namespace Arcanum.Server.Data.Migrations
                     b.Property<string>("Subclass")
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("ToolProficiencies")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.PrimitiveCollection<string>("WeaponMasteries")
+                        .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -586,6 +627,9 @@ namespace Arcanum.Server.Data.Migrations
                             b1.PrimitiveCollection<string>("KnownSpellIds")
                                 .IsRequired()
                                 .HasColumnType("TEXT");
+
+                            b1.Property<bool>("RestoresSlotsOnShortRest")
+                                .HasColumnType("INTEGER");
 
                             b1.HasKey("CharacterId");
 

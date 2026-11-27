@@ -84,6 +84,52 @@ public class AppDbContextTests
     }
 
     [Fact]
+    public void OriginFieldsAndLists_SurviveSaveAndLoad()
+    {
+        using var database = new TestDatabase();
+        var original = DemoCharacters.Aldric();
+        original.Background = "Солдат";
+        original.Lineage = "Красный дракон";
+        original.Alignment = "Законно-добрый";
+        original.Appearance = "Шрам через бровь";
+        original.Biography = "Вырос при храме.";
+        original.Gold = 9;
+        original.SkillProficiencies = [Skill.Athletics, Skill.SleightOfHand];
+        original.ToolProficiencies = ["Игровой набор"];
+        original.Languages = ["Общий", "Драконий"];
+        original.WeaponMasteries = ["Длинный меч", "Метательное копьё"];
+        original.Equipment = ["Набор священника", "Священный символ"];
+
+        using (var context = database.CreateContext())
+        {
+            context.Characters.Add(original);
+            context.SaveChanges();
+        }
+
+        using (var context = database.CreateContext())
+        {
+            var loaded = context.Characters.Single(c => c.Id == original.Id);
+
+            Assert.Equal("Солдат", loaded.Background);
+            Assert.Equal("Красный дракон", loaded.Lineage);
+            Assert.Equal("Законно-добрый", loaded.Alignment);
+            Assert.Equal("Шрам через бровь", loaded.Appearance);
+            Assert.Equal("Вырос при храме.", loaded.Biography);
+            Assert.Equal(9, loaded.Gold);
+            Assert.Equal([Skill.Athletics, Skill.SleightOfHand], loaded.SkillProficiencies);
+            Assert.Equal(["Игровой набор"], loaded.ToolProficiencies);
+            Assert.Equal(["Общий", "Драконий"], loaded.Languages);
+            Assert.Equal(["Длинный меч", "Метательное копьё"], loaded.WeaponMasteries);
+            Assert.Equal(["Набор священника", "Священный символ"], loaded.Equipment);
+        }
+
+        // Навыки лежат названиями, как и остальные перечисления: перестановка вариантов в коде их не перепутает.
+        using var check = database.CreateContext();
+        var stored = check.Database.SqlQueryRaw<string>("SELECT SkillProficiencies AS Value FROM Characters").Single();
+        Assert.Equal("[\"Athletics\",\"SleightOfHand\"]", stored);
+    }
+
+    [Fact]
     public void DeletingCharacter_RemovesAllItsParts()
     {
         using var database = new TestDatabase();

@@ -35,6 +35,36 @@ public class CharacterRulesTests
         Assert.Equal(0, TestCharacters.Paladin().Initiative);
     }
 
+    [Theory]
+    [InlineData(Skill.Athletics, true, 7)]       // Сила +4 и мастерство +3
+    [InlineData(Skill.Athletics, false, 4)]
+    [InlineData(Skill.Persuasion, true, 6)]      // Харизма +3 и мастерство +3
+    [InlineData(Skill.Arcana, false, -1)]        // Интеллект 8
+    [InlineData(Skill.Stealth, false, 0)]
+    public void SkillBonus_AddsProficiencyOnlyWhenProficient(Skill skill, bool isProficient, int expected)
+    {
+        var paladin = TestCharacters.Paladin();
+        if (isProficient) paladin.SkillProficiencies.Add(skill);
+
+        Assert.Equal(isProficient, paladin.IsProficient(skill));
+        Assert.Equal(expected, paladin.SkillBonus(skill));
+    }
+
+    [Fact]
+    public void EverySkill_HasAbility()
+    {
+        // Таблица навыков SRD 5.2.1: один на Силу, три на Ловкость, по пять на Интеллект и Мудрость, четыре на Харизму.
+        var perAbility = Enum.GetValues<Skill>().GroupBy(skill => skill.Ability()).ToDictionary(g => g.Key, g => g.Count());
+
+        Assert.Equal(18, Enum.GetValues<Skill>().Length);
+        Assert.Equal(1, perAbility[AbilityType.Strength]);
+        Assert.Equal(3, perAbility[AbilityType.Dexterity]);
+        Assert.Equal(5, perAbility[AbilityType.Intelligence]);
+        Assert.Equal(5, perAbility[AbilityType.Wisdom]);
+        Assert.Equal(4, perAbility[AbilityType.Charisma]);
+        Assert.False(perAbility.ContainsKey(AbilityType.Constitution));
+    }
+
     [Fact]
     public void SpellNumbers_ForPaladin()
     {

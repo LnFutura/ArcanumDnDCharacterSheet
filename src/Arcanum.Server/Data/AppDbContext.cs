@@ -41,6 +41,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             character.HasKey(c => c.Id);
             character.Property(c => c.Name).IsRequired();
 
+            // Короткие списки без собственных данных лежат в столбцах текстом JSON: отдельная таблица
+            // ради списка названий не нужна. Общее правило для перечислений на элементы списка не действует.
+            character.PrimitiveCollection(c => c.SkillProficiencies).ElementType(skill => skill.HasConversion<string>());
+            character.PrimitiveCollection(c => c.ToolProficiencies);
+            character.PrimitiveCollection(c => c.Languages);
+            character.PrimitiveCollection(c => c.WeaponMasteries);
+            character.PrimitiveCollection(c => c.Equipment);
+
             // Части, которые есть у персонажа ровно по одной, — столбцы таблицы Characters.
             character.OwnsOne(c => c.Abilities, abilities =>
             {

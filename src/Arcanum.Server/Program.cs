@@ -42,7 +42,11 @@ using (var scope = app.Services.CreateScope())
     // Через репозиторий, а не db.Characters.Add: иначе не заполнится Position у ресурсов и особенностей.
     if (app.Environment.IsDevelopment() && !db.Characters.Any())
     {
-        await scope.ServiceProvider.GetRequiredService<CharacterRepository>().SaveAsync(DemoCharacters.Aldric());
+        var characters = scope.ServiceProvider.GetRequiredService<CharacterRepository>();
+        foreach (var character in DemoCharacters.All(DateTime.UtcNow))
+        {
+            await characters.SaveAsync(character);
+        }
     }
 }
 

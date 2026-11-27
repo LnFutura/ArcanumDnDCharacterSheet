@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Arcanum.Domain;
 
 /// <summary>
@@ -15,11 +17,24 @@ public class Character
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Name { get; set; } = "";
     public string Species { get; set; } = "";
+
+    /// <summary>Выбор внутри вида: линия эльфа, драконий предок, наследие тифлинга.</summary>
+    public string? Lineage { get; set; }
+
+    public string? Background { get; set; }
     public string CharacterClass { get; set; } = "";
     public string? Subclass { get; set; }
     public int Level { get; set; } = MinLevel;
     public int HitDie { get; set; } = 8;
     public int Speed { get; set; } = 30;
+
+    /// <summary>Кампания, в которой играет персонаж: подпись на экране выбора.</summary>
+    public string? Campaign { get; set; }
+
+    public string? Alignment { get; set; }
+    public string? Appearance { get; set; }
+    public string? Biography { get; set; }
+
     public int AttacksPerAction { get; set; } = 1;
 
     /// <summary>Характеристика, модификатор которой прибавляется ко всем спасброскам, как у Ауры защиты.</summary>
@@ -47,12 +62,34 @@ public class Character
     public List<SpecialAction> SpecialActions { get; set; } = [];
     public List<ActiveEffect> ActiveEffects { get; set; } = [];
 
+    /// <summary>Навыки, которыми персонаж владеет. Бонус навыка считает SkillBonus.</summary>
+    public List<Skill> SkillProficiencies { get; set; } = [];
+
+    public List<string> ToolProficiencies { get; set; } = [];
+    public List<string> Languages { get; set; } = [];
+
+    /// <summary>Виды оружия, с которыми персонаж применяет свойство мастерства.</summary>
+    public List<string> WeaponMasteries { get; set; } = [];
+
+    /// <summary>Вещи, кроме оружия и доспехов: те лежат в Weapons и ArmorParts и участвуют в расчётах.</summary>
+    public List<string> Equipment { get; set; } = [];
+
+    /// <summary>Золотые монеты.</summary>
+    public int Gold { get; set; }
+
     // --- Производные значения: не хранятся, считаются из базы ---
 
     /// <summary>Бонус мастерства по уровню: 1–4 → +2, 5–8 → +3, 9–12 → +4, 13–16 → +5, 17–20 → +6.</summary>
     public int ProficiencyBonus => 2 + (Level - 1) / 4;
 
     public int Initiative => Abilities.Dexterity.Modifier;
+
+    public bool IsProficient(Skill skill) => SkillProficiencies.Contains(skill);
+
+    public int SkillBonus(Skill skill) =>
+        Abilities.Get(skill.Ability()).Modifier + (IsProficient(skill) ? ProficiencyBonus : 0);
+
+    public int PassivePerception => 10 + SkillBonus(Skill.Perception);
 
     /// <summary>Класс брони без эффектов. Без слагаемых действует правило для бездоспешного: 10 + Ловкость.</summary>
     public int BaseArmorClass =>
@@ -328,6 +365,10 @@ public class Character
     {
         if (HitPoints.Current == 0) return NeedsHitPointToRest;
 
+        if (Spellcasting is { RestoresSlotsOnShortRest: true })
+        {
+            Spellcasting.RestoreAllSlots();
+        }
         foreach (var resource in Resources)
         {
             if (resource.Recharge == RechargeType.ShortRest) resource.RestoreAll();
@@ -465,6 +506,50 @@ public class Character
     private static bool CountsTowardSlotLimit(ActionKind? action) =>
         action is ActionKind.Action or ActionKind.BonusAction;
 
+    // --- Копирование ---
+
+    /// <summary>
+    /// Копия со всем текущим состоянием и новыми идентификаторами: части хранятся по своим Id,
+    /// поэтому с прежними копию нельзя было бы сохранить рядом с оригиналом.
+    /// </summary>
+    public Character Duplicate(DateTime updatedAt)
+    {
+        // Через JSON, чтобы новые части персонажа не приходилось помнить здесь.
+        var copy = JsonSerializer.Deserialize<Character>(JsonSerializer.Serialize(this))!;
+        copy.Id = Guid.NewGuid();
+        copy.Name = Name + " (копия)";
+        copy.UpdatedAt = updatedAt;
+
+        foreach (var part in copy.ArmorParts) part.Id = Guid.NewGuid();
+        foreach (var feature in copy.Features) feature.Id = Guid.NewGuid();
+        foreach (var weapon in copy.Weapons) weapon.Id = Guid.NewGuid();
+
+        var newResourceIds = new Dictionary<Guid, Guid>();
+        foreach (var resource in copy.Resources)
+        {
+            newResourceIds[resource.Id] = Guid.NewGuid();
+            resource.Id = newResourceIds[resource.Id];
+        }
+
+        var newActionIds = new Dictionary<Guid, Guid>();
+        foreach (var action in copy.SpecialActions)
+        {
+            newActionIds[action.Id] = Guid.NewGuid();
+            action.Id = newActionIds[action.Id];
+            if (action.ResourceId is Guid resourceId) action.ResourceId = newResourceIds[resourceId];
+        }
+
+        foreach (var effect in copy.ActiveEffects)
+        {
+            effect.Id = Guid.NewGuid();
+            if (effect.SourceId is Guid sourceId && newActionIds.TryGetValue(sourceId, out var newSourceId))
+            {
+                effect.SourceId = newSourceId;
+            }
+        }
+        return copy;
+    }
+
     // --- Допустимость ---
 
     /// <summary>
@@ -500,6 +585,12 @@ public class Character
 
         if (Defenses.GroupBy(d => d.DamageType).Any(g => g.Count() > 1))
             errors.Add("На один тип урона допускается только одна защита.");
+
+        if (SkillProficiencies.Distinct().Count() != SkillProficiencies.Count)
+            errors.Add("Навык не может быть отмечен дважды.");
+        if (Gold < 0) errors.Add("Золота не может быть меньше нуля.");
+        if (ToolProficiencies.Concat(Languages).Concat(WeaponMasteries).Concat(Equipment).Any(string.IsNullOrWhiteSpace))
+            errors.Add("В списках инструментов, языков, мастерства оружия и снаряжения не должно быть пустых строк.");
 
         if (AttacksPerAction < 1) errors.Add("Атак за действие должно быть не меньше одной.");
         if (ArmorParts.Any(p => string.IsNullOrWhiteSpace(p.Name))) errors.Add("У слагаемого класса брони должно быть название.");

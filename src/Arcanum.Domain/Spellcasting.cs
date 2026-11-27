@@ -6,6 +6,9 @@ public class Spellcasting
     public AbilityType Ability { get; set; }
     public List<SpellSlotLevel> SlotLevels { get; set; } = [];
 
+    /// <summary>Ячейки возвращаются и на коротком отдыхе, как у колдуна.</summary>
+    public bool RestoresSlotsOnShortRest { get; set; }
+
     // Персонаж хранит только ссылки на заклинания; сами карточки лежат в справочнике (агрегат Spell).
     public List<Guid> KnownSpellIds { get; set; } = [];
 
