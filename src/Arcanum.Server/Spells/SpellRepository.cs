@@ -13,18 +13,18 @@ public class SpellRepository(AppDbContext db)
     public async Task<List<Spell>> GetAllAsync(string? search = null, int? level = null)
     {
         IQueryable<Spell> query = db.Spells.AsNoTracking();
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            string term = search.Trim().ToLower();
-            query = query.Where(s => s.Name.ToLower().Contains(term));
-        }
         if (level is not null)
         {
             query = query.Where(s => s.Level == level);
         }
 
-        return await query.OrderBy(s => s.Level).ThenBy(s => s.Name).ToListAsync();
+        var spells = await query.OrderBy(s => s.Level).ThenBy(s => s.Name).ToListAsync();
+        if (string.IsNullOrWhiteSpace(search)) return spells;
+
+        // Название сравнивается уже в памяти: SQLite приводит к одному регистру только латиницу,
+        // и своё заклинание «Ледяной шип» по запросу «ледяной» не нашлось бы. Справочник мал, это недорого.
+        string term = search.Trim();
+        return spells.Where(s => s.Name.Contains(term, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
     /// <summary>Одно заклинание по номеру; null, если такого нет.</summary>

@@ -44,6 +44,17 @@ public class SpellRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task GetAll_SearchIgnoresCaseOfRussianNames()
+    {
+        using var _ = TakeContext(out var repository);
+        await repository.SaveAsync(new Spell { Name = "Ледяной шип", Level = 2 });
+
+        Assert.Equal("Ледяной шип", (await repository.GetAllAsync(search: "ледяной")).Single().Name);
+        Assert.Equal("Ледяной шип", (await repository.GetAllAsync(search: " ШИП ", level: 2)).Single().Name);
+        Assert.Empty(await repository.GetAllAsync(search: "шип", level: 1));
+    }
+
+    [Fact]
     public async Task GetAll_FiltersByLevel()
     {
         using var _ = TakeContext(out var repository);
