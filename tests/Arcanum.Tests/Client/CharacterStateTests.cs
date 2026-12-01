@@ -257,6 +257,126 @@ public sealed class CharacterStateTests : IDisposable
     }
 
     [Fact]
+    public async Task FindSpells_SearchesCatalogByNameAndLevel()
+    {
+        var (byName, error) = await _state.FindSpellsAsync("bless", null);
+        Assert.Null(error);
+        Assert.Contains(byName, s => s.Id == Spell.SrdId("bless"));
+        Assert.All(byName, s => Assert.Contains("bless", s.Name, StringComparison.OrdinalIgnoreCase));
+
+        var (cantrips, _) = await _state.FindSpellsAsync(null, 0);
+        Assert.NotEmpty(cantrips);
+        Assert.All(cantrips, s => Assert.Equal(0, s.Level));
+
+        var (fireThird, _) = await _state.FindSpellsAsync(" fire ", 3);
+        Assert.Contains(fireThird, s => s.Name == "Fireball");
+        Assert.All(fireThird, s => Assert.Equal(3, s.Level));
+    }
+
+    [Fact]
+    public async Task LearnSpell_AddsCardAndReachesServer()
+    {
+        await LoadAldricAsync();
+        var (found, _) = await _state.FindSpellsAsync("command", 1);
+        var command = found.Single(s => s.Name == "Command");
+
+        // Экран перерисовывается сразу при правке: карточка должна быть уже на месте.
+        bool cardWasReady = false;
+        _state.Changed += () => cardWasReady = _state.Spells.ContainsKey(command.Id);
+
+        Assert.Null(_state.LearnSpell(command));
+        await _state.WhenSaved;
+
+        Assert.True(cardWasReady);
+        Assert.Contains(command.Id, _state.Character!.Spellcasting!.KnownSpellIds);
+        Assert.NotNull(_state.LearnSpell(command));     // второй раз то же заклинание не добавляется
+        Assert.Equal(7, _state.Spells.Count);
+
+        var later = NewState();
+        await later.LoadAsync();
+        Assert.Contains(command.Id, later.Character!.Spellcasting!.KnownSpellIds);
+        Assert.Equal("Command", later.Spells[command.Id].Name);
+    }
+
+    [Fact]
+    public async Task ForgetSpell_RemovesCardAndReachesServer()
+    {
+        await LoadAldricAsync();
+        var aid = Spell.SrdId("aid");
+
+        Assert.Null(_state.ForgetSpell(aid));
+        await _state.WhenSaved;
+
+        Assert.False(_state.Spells.ContainsKey(aid));
+        var saved = await _storage.GetAsync(DemoCharacters.AldricId);
+        Assert.DoesNotContain(aid, saved!.Spellcasting!.KnownSpellIds);
+
+        // Кара паладина держится на Божественной каре: её убрать нельзя, и карточка остаётся.
+        Assert.NotNull(_state.ForgetSpell(Spell.SrdId("divine-smite")));
+        Assert.True(_state.Spells.ContainsKey(Spell.SrdId("divine-smite")));
+    }
+
+    [Fact]
+    public async Task OwnSpell_IsSavedLearnedEditedAndDeleted()
+    {
+        await LoadAldricAsync();
+        var spike = new Spell { Name = "Ледяной шип", Level = 1, CastingTime = "Action", Range = "60 feet", Duration = "Instantaneous" };
+
+        Assert.Null(await _state.SaveSpellAsync(spike));
+        Assert.Null(_state.LearnSpell(spike));
+        await _state.WhenSaved;
+        Assert.Null(_state.SaveError);      // сервер уже знал заклинание, когда пришёл персонаж
+
+        var (found, _) = await _state.FindSpellsAsync("шип", null);
+        Assert.Equal(SpellSource.Custom, found.Single().Source);
+
+        spike.Name = "Ледяное копьё";
+        Assert.Null(await _state.SaveSpellAsync(spike));
+        Assert.Equal("Ледяное копьё", _state.Spells[spike.Id].Name);
+        Assert.Equal("Ледяное копьё", (await _storage.GetSpellAsync(spike.Id))!.Name);
+
+        Assert.Null(await _state.DeleteSpellAsync(spike.Id));
+        Assert.False(_state.Spells.ContainsKey(spike.Id));
+        Assert.DoesNotContain(spike.Id, _state.Character!.Spellcasting!.KnownSpellIds);
+        Assert.Null(await _storage.GetSpellAsync(spike.Id));
+    }
+
+    [Fact]
+    public async Task SaveSpell_WithoutNameIsRejectedBeforeServer()
+    {
+        var nameless = new Spell { Name = " ", Level = 1 };
+
+        Assert.Equal("У заклинания должно быть название.", await _state.SaveSpellAsync(nameless));
+        Assert.Null(await _storage.GetSpellAsync(nameless.Id));
+    }
+
+    [Fact]
+    public async Task DeleteSpell_KnownByAnotherCharacterIsRefusedByServer()
+    {
+        var spike = new Spell { Name = "Ледяной шип", Level = 1 };
+        Assert.Null(await _state.SaveSpellAsync(spike));
+
+        var other = NewHero();
+        other.Spellcasting = new() { Ability = AbilityType.Intelligence, KnownSpellIds = [spike.Id] };
+        await _storage.SaveAsync(other);
+        await LoadAldricAsync();
+
+        var error = await _state.DeleteSpellAsync(spike.Id);
+
+        Assert.Contains("знает персонаж", error);
+        Assert.NotNull(await _storage.GetSpellAsync(spike.Id));
+    }
+
+    [Fact]
+    public async Task DeleteSpell_FromCatalogIsRefused()
+    {
+        var error = await _state.DeleteSpellAsync(Spell.SrdId("fireball"));
+
+        Assert.Contains("SRD", error);
+        Assert.NotNull(await _storage.GetSpellAsync(Spell.SrdId("fireball")));
+    }
+
+    [Fact]
     public async Task Duplicate_SavesCopyRightAfterOriginal()
     {
         foreach (var character in DemoCharacters.All(DateTime.UtcNow))

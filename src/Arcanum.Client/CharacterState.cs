@@ -11,7 +11,10 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
 {
     private const string ServerUnavailable = "Сервер недоступен.";
 
+    private const string NotLoaded = "Персонаж не загружен.";
+
     private List<Character> _characters = [];
+    private Dictionary<Guid, Spell> _spells = [];
     private Task _saving = Task.CompletedTask;
     private bool _hasUnsavedChange;
 
@@ -22,7 +25,7 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
     public Character? Character { get; private set; }
 
     /// <summary>Карточки заклинаний, которые знает активный персонаж.</summary>
-    public IReadOnlyDictionary<Guid, Spell> Spells { get; private set; } = new Dictionary<Guid, Spell>();
+    public IReadOnlyDictionary<Guid, Spell> Spells => _spells;
 
     public bool IsLoaded { get; private set; }
     public bool IsLoading { get; private set; }
@@ -50,7 +53,7 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
 
             var remembered = await memory.GetAsync();
             Character = _characters.FirstOrDefault(c => c.Id == remembered);
-            Spells = await LoadSpellsAsync(Character);
+            _spells = await LoadSpellsAsync(Character);
             IsLoaded = true;
         }
         catch (HttpRequestException)
@@ -71,9 +74,10 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
         if (character is null) return "Такого персонажа нет.";
 
         await WhenSaved;
+        Dictionary<Guid, Spell> spells;
         try
         {
-            Spells = await LoadSpellsAsync(character);
+            spells = await LoadSpellsAsync(character);
         }
         catch (HttpRequestException)
         {
@@ -81,6 +85,7 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
         }
 
         Character = character;
+        _spells = spells;
         await memory.SetAsync(id);
         Changed?.Invoke();
         return null;
@@ -93,7 +98,7 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
     public async Task<string?> CreateAsync(Character character)
     {
         await WhenSaved;
-        IReadOnlyDictionary<Guid, Spell> spells;
+        Dictionary<Guid, Spell> spells;
         try
         {
             await storage.SaveAsync(character);
@@ -106,7 +111,7 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
 
         _characters.Insert(0, character);
         Character = character;
-        Spells = spells;
+        _spells = spells;
         await memory.SetAsync(character.Id);
         Changed?.Invoke();
         return null;
@@ -151,7 +156,7 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
         if (Character?.Id == id)
         {
             Character = null;
-            Spells = new Dictionary<Guid, Spell>();
+            _spells = [];
             await memory.ClearAsync();
         }
         Changed?.Invoke();
@@ -170,7 +175,7 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
     /// <summary>Правка с проверкой в домене. Возвращает текст ошибки; тогда персонаж не менялся и не сохраняется.</summary>
     public string? TryApply(Func<Character, string?> change)
     {
-        if (Character is null) return "Персонаж не загружен.";
+        if (Character is null) return NotLoaded;
 
         var error = change(Character);
         if (error is null)
@@ -212,7 +217,95 @@ public class CharacterState(ServerStorage storage, ActiveCharacterMemory memory)
         }
     }
 
-    private async Task<IReadOnlyDictionary<Guid, Spell>> LoadSpellsAsync(Character? character)
+    // --- Заклинания ---
+
+    /// <summary>
+    /// Поиск по справочнику и своим заклинаниям. При ошибке сети список пуст, а Error объясняет почему.
+    /// </summary>
+    public async Task<(List<Spell> Spells, string? Error)> FindSpellsAsync(string? search, int? level)
+    {
+        try
+        {
+            return (await storage.FindSpellsAsync(search, level), null);
+        }
+        catch (HttpRequestException)
+        {
+            return ([], ServerUnavailable);
+        }
+    }
+
+    /// <summary>Добавить заклинание активному персонажу. Возвращает текст ошибки или null.</summary>
+    public string? LearnSpell(Spell spell)
+    {
+        if (Character is null) return NotLoaded;
+
+        // Карточка кладётся до правки: правка сразу перерисовывает экран, и ему уже нужно название.
+        bool hadCard = _spells.ContainsKey(spell.Id);
+        _spells[spell.Id] = spell;
+
+        var error = TryApply(c => c.LearnSpell(spell));
+        if (error is not null && !hadCard) _spells.Remove(spell.Id);
+        return error;
+    }
+
+    /// <summary>Убрать заклинание у активного персонажа. Возвращает текст ошибки или null.</summary>
+    public string? ForgetSpell(Guid spellId)
+    {
+        var error = TryApply(c => c.ForgetSpell(spellId));
+        if (error is null) _spells.Remove(spellId);
+        return error;
+    }
+
+    /// <summary>
+    /// Создать своё заклинание или изменить его. Сначала на сервер: персонаж, который выучит новое
+    /// заклинание, не сохранится, пока сервер о нём не знает. Возвращает текст ошибки или null.
+    /// </summary>
+    public async Task<string?> SaveSpellAsync(Spell spell)
+    {
+        spell.Source = SpellSource.Custom;
+        if (spell.Validate() is [var problem, ..]) return problem;
+
+        try
+        {
+            await storage.SaveSpellAsync(spell);
+        }
+        catch (HttpRequestException)
+        {
+            return ServerUnavailable;
+        }
+
+        if (_spells.ContainsKey(spell.Id))
+        {
+            _spells[spell.Id] = spell;
+            Changed?.Invoke();
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Удалить своё заклинание насовсем. У активного персонажа оно сначала убирается, и эта правка
+    /// должна дойти до сервера: он не удаляет заклинание, которое ещё кто-то знает.
+    /// Возвращает текст ошибки или null.
+    /// </summary>
+    public async Task<string?> DeleteSpellAsync(Guid spellId)
+    {
+        if (Character?.Spellcasting?.KnownSpellIds.Contains(spellId) == true && ForgetSpell(spellId) is { } error)
+        {
+            return error;
+        }
+
+        await WhenSaved;
+        try
+        {
+            return await storage.DeleteSpellAsync(spellId);
+        }
+        catch (HttpRequestException)
+        {
+            return ServerUnavailable;
+        }
+    }
+
+    private async Task<Dictionary<Guid, Spell>> LoadSpellsAsync(Character? character)
     {
         var ids = character?.Spellcasting?.KnownSpellIds ?? [];
         var spells = await Task.WhenAll(ids.Select(storage.GetSpellAsync));
