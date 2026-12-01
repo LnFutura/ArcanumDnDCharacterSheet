@@ -1,0 +1,18 @@
+@* Шапка вкладок персонажа: уровень, имя со ссылкой на экран выбора и кнопка вкладки справа. *@
+<div class="cc-hdr">
+    <div class="cc-die" title="Уровень"><span>@Character.Level</span></div>
+    <a class="cc-hdr-meta cc-hdr-link" href="characters" title="Выбрать персонажа">
+        <div class="hdr-name">@Character.Name</div><span class="cc-hdr-caret">▼</span>
+        <div class="cc-hdr-sub">@Subtitle</div>
+    </a>
+    @ChildContent
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private string Subtitle =>
+        string.Join(" · ", new[] { Character.Species, Character.CharacterClass, Character.Subclass }
+            .Where(part => !string.IsNullOrWhiteSpace(part)));
+}

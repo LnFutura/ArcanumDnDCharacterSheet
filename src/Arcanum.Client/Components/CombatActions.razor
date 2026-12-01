@@ -127,7 +127,7 @@
         (Character.Spellcasting?.KnownSpellIds ?? [])
             .Select(id => State.Spells.GetValueOrDefault(id))
             .OfType<Spell>()
-            .Where(spell => spell.CastingAction == kind);
+            .Where(spell => spell.CastingAction == kind && Character.IsPrepared(spell));
 
     private void Toggle(string id) => _open = _open == id ? null : id;
 

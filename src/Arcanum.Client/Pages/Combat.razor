@@ -1,22 +1,15 @@
 @page "/"
-@implements IDisposable
-@inject CharacterState State
-@inject NavigationManager Navigation
+@inherits CharacterScreen
 
 <PageTitle>Arcanum</PageTitle>
 
 @if (State.Character is { } character)
 {
-    <div class="cc-hdr">
-        <div class="cc-die" title="Уровень"><span>@character.Level</span></div>
-        <a class="cc-hdr-meta cc-hdr-link" href="characters" title="Выбрать персонажа">
-            <div class="hdr-name">@character.Name</div><span class="cc-hdr-caret">▼</span>
-            <div class="cc-hdr-sub">@Subtitle(character)</div>
-        </a>
+    <CharacterHeader Character="character">
         <div class="rest-btn edit-btn @(_restOpen ? "on" : "")" role="button" title="Отдых" @onclick="() => _restOpen = !_restOpen">
             <span class="ico-pen">☾</span>
         </div>
-    </div>
+    </CharacterHeader>
 
     <div class="body scroll">
         @if (State.SaveError is { } saveError)
@@ -39,19 +32,7 @@
 }
 else
 {
-    <div class="body scroll">
-        <div class="cc-message">
-            @if (State.LoadError is { } error)
-            {
-                <p>@error</p>
-                <span class="ac-go" @onclick="State.LoadAsync">Повторить</span>
-            }
-            else
-            {
-                <p>Загрузка…</p>
-            }
-        </div>
-    </div>
+    <LoadingMessage />
 }
 
 @code {
@@ -62,30 +43,11 @@ else
     private bool _toastAsksConcentration;
     private CancellationTokenSource? _toastTimer;
 
-    protected override async Task OnInitializedAsync()
+    public override void Dispose()
     {
-        State.Changed += StateHasChanged;
-        if (!State.IsLoaded)
-        {
-            await State.LoadAsync();
-        }
-
-        // Бой открывается с последним персонажем; если его нет, выбирать придётся сейчас.
-        if (State is { IsLoaded: true, Character: null })
-        {
-            Navigation.NavigateTo("characters", replace: true);
-        }
-    }
-
-    public void Dispose()
-    {
-        State.Changed -= StateHasChanged;
+        base.Dispose();
         _toastTimer?.Cancel();
     }
-
-    private static string Subtitle(Character character) =>
-        string.Join(" · ", new[] { character.Species, character.CharacterClass, character.Subclass }
-            .Where(part => !string.IsNullOrWhiteSpace(part)));
 
     private void Say(string text)
     {

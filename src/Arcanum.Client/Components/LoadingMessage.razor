@@ -1,0 +1,16 @@
+@* Что показывает вкладка, пока персонаж не загружен. *@
+@inject CharacterState State
+
+<div class="body scroll">
+    <div class="cc-message">
+        @if (State.LoadError is { } error)
+        {
+            <p>@error</p>
+            <span class="ac-go" @onclick="State.LoadAsync">Повторить</span>
+        }
+        else
+        {
+            <p>Загрузка…</p>
+        }
+    </div>
+</div>
