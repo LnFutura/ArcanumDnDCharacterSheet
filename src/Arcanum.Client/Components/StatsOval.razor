@@ -1,0 +1,41 @@
+@* Портрет в овале и шесть медальонов характеристик вокруг него. Размеры сцены задаёт макет: см. .st-oval в стилях. *@
+<div class="st-oval-wrap">
+    <div class="st-oval">
+        <svg class="st-arc" viewBox="0 0 334 316" aria-hidden="true">
+            <path d="M80 58A135 130 0 1 0 254 58"></path>
+            <path class="in" d="M85 64A127 122 0 1 0 249 64"></path>
+            <rect x="77" y="55" width="6" height="6" transform="rotate(45 80 58)"></rect>
+            <rect x="251" y="55" width="6" height="6" transform="rotate(45 254 58)"></rect>
+        </svg>
+        <div class="st-portrait">
+            <svg class="fig" viewBox="0 0 100 240" aria-hidden="true">
+                <circle cx="50" cy="26" r="15"></circle>
+                <path d="M50 44C34 44 24 50 20 60L12 118C11 124 17 126 19 120L28 80L30 132L26 230C26 236 40 236 40 230L46 150L54 150L60 230C60 236 74 236 74 230L70 132L72 80L81 120C83 126 89 124 88 118L80 60C76 50 66 44 50 44Z"></path>
+            </svg>
+        </div>
+        @foreach (var (ability, x, y) in Medals)
+        {
+            var score = Character.Abilities.Get(ability);
+            <button class="st-medal @(score.IsSaveProficient ? "pr" : "") @(Selected == ability ? "sel" : "")"
+                    style="--x: @x; --y: @y" @onclick="() => OnSelect.InvokeAsync(ability)">
+                <span class="m">@Format.Signed(score.Modifier)</span>
+                <span class="s">@score.Score</span>
+                <span class="sv"><i class="st-pd"></i>@Format.Signed(Character.SavingThrow(ability))</span>
+                <span class="st-ribbon">@Format.Code(ability)</span>
+            </button>
+        }
+    </div>
+</div>
+
+@code {
+    // Места медальонов на сцене 334 × 316 из макета: физические характеристики слева, умственные справа.
+    private static readonly (AbilityType Ability, int X, int Y)[] Medals =
+    [
+        (AbilityType.Strength, 30, 4), (AbilityType.Dexterity, 0, 108), (AbilityType.Constitution, 30, 212),
+        (AbilityType.Intelligence, 240, 4), (AbilityType.Wisdom, 270, 108), (AbilityType.Charisma, 240, 212),
+    ];
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+    [Parameter] public AbilityType? Selected { get; set; }
+    [Parameter] public EventCallback<AbilityType> OnSelect { get; set; }
+}

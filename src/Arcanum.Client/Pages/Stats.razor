@@ -1,0 +1,294 @@
+@page "/stats"
+@inherits CharacterScreen
+
+<PageTitle>Arcanum</PageTitle>
+
+@if (State.Character is { } character)
+{
+    <CharacterHeader Character="character">
+        <button class="st-round @(_isEditing ? "on" : "")" aria-label="@(_isEditing ? "Закончить правку" : "Править лист")"
+                @onclick="ToggleEditing">@(_isEditing ? "✓" : "✎")</button>
+    </CharacterHeader>
+
+    <div class="body scroll">
+        @if (State.SaveError is { } saveError)
+        {
+            <div class="cc-save-error">@saveError</div>
+        }
+
+        @if (_isEditing)
+        {
+            <div class="st-edit-bar"><b>Правка</b><small>каждое изменение сохраняется сразу</small></div>
+            <StatsBasicsEdit Character="character" OnSay="Say" />
+            <StatsLevelEdit Character="character" OnSay="Say" />
+            <StatsAbilitiesEdit Character="character" OnSay="Say" />
+            <StatsSkillsEdit Character="character" OnSay="Say" />
+            <StatsProficienciesEdit Character="character" OnSay="Say" />
+            <StatsFeaturesEdit Character="character" OnSay="Say" />
+            <StatsClassAbilitiesEdit Character="character" OnSay="Say" />
+            <StatsSpellcastingEdit Character="character" OnSay="Say" />
+        }
+        else
+        {
+        <div class="panel sp-strip">
+            <div><b>@character.Level</b><span>Уровень</span></div>
+            <i class="sep"></i>
+            <div><b>@Format.Signed(character.ProficiencyBonus)</b><span>Мастерство</span></div>
+            <i class="sep"></i>
+            <div><b class="st-plain">@($"к{character.HitDie}")</b><span>Кость хитов</span></div>
+            <i class="sep"></i>
+            <div><b>@character.PassivePerception</b><span>Пасс. вним.</span></div>
+        </div>
+
+        <div class="panel @Folded(Abilities)">
+            <button class="st-head" @onclick="() => Toggle(Abilities)">
+                <span class="st-caret @Closed(Abilities)">▾</span><span class="panel-label">Характеристики</span><span class="meta">и спасброски</span>
+            </button>
+            @if (IsOpen(Abilities))
+            {
+                <div class="st-body">
+                    <StatsOval Character="character" Selected="_ability"
+                               OnSelect="ability => _ability = _ability == ability ? null : ability" />
+                    @if (_ability is AbilityType chosen)
+                    {
+                        <div class="st-explain lines">@StatTexts.Ability(character, chosen)</div>
+                    }
+                    <div class="st-cap">
+                        <i class="st-pd"></i>владение спасброском
+                        @if (character.SaveBonusAbility is AbilityType source)
+                        {
+                            <span class="st-cap-note">@Format.Signed(character.SaveBonus) ко всем: @Format.FullName(source)</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="panel @Folded(Skills)">
+            <button class="st-head" @onclick="() => Toggle(Skills)">
+                <span class="st-caret @Closed(Skills)">▾</span><span class="panel-label">Навыки</span><span class="meta">владение: @character.SkillProficiencies.Count</span>
+            </button>
+            @if (IsOpen(Skills))
+            {
+                <div class="st-body">
+                    <div class="st-sk-groups">
+                        @foreach (var column in SkillColumns)
+                        {
+                            <div class="st-sk-col">
+                                @foreach (var ability in column)
+                                {
+                                    <div class="st-sk-grp">
+                                        <div class="st-sk-grp-h">
+                                            <span class="rb">@Format.Code(ability)</span>
+                                            <span class="mod">@Format.FullName(ability) @Format.Signed(character.Abilities.Get(ability).Modifier)</span>
+                                        </div>
+                                        @foreach (var skill in SkillsOf(ability))
+                                        {
+                                            <button class="st-sk @(character.IsProficient(skill) ? "pr" : "") @(_skill == skill ? "sel" : "")"
+                                                    @onclick="() => _skill = _skill == skill ? null : skill">
+                                                <i class="dot"></i>
+                                                @if (character.HasExpertise(skill))
+                                                {
+                                                    <i class="ex"></i>
+                                                }
+                                                <span class="n">@Format.SkillName(skill)</span>
+                                                <span class="b">@Format.Signed(character.SkillBonus(skill))</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                    @if (_skill is Skill picked)
+                    {
+                        <div class="st-explain"><b>@Format.SkillName(picked) @Format.Signed(character.SkillBonus(picked))</b> = @StatTexts.Skill(character, picked)</div>
+                    }
+                    <div class="st-sk-legend"><span><i class="dot"></i>владение</span><span><i class="ex"></i>компетентность</span></div>
+                </div>
+            }
+        </div>
+
+        <div class="panel @Folded(Proficiencies)">
+            <button class="st-head" @onclick="() => Toggle(Proficiencies)">
+                <span class="st-caret @Closed(Proficiencies)">▾</span><span class="panel-label">Владения</span>
+                <span class="meta">инструменты: @character.ToolProficiencies.Count · языки: @character.Languages.Count</span>
+            </button>
+            @if (IsOpen(Proficiencies))
+            {
+                <div class="st-body">
+                    @foreach (var (title, items) in ProficiencyGroups(character))
+                    {
+                        <div>
+                            <div class="st-grp">@title</div>
+                            @if (items.Count > 0)
+                            {
+                                <div class="st-plates">
+                                    @foreach (var item in items)
+                                    {
+                                        <span class="st-plate">@item</span>
+                                    }
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="st-none">нет</div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="panel @Folded(Features)">
+            <button class="st-head" @onclick="() => Toggle(Features)">
+                <span class="st-caret @Closed(Features)">▾</span><span class="panel-label">Особенности и черты</span><span class="meta">@character.Features.Count</span>
+            </button>
+            @if (IsOpen(Features))
+            {
+                <div class="st-body tight">
+                    @foreach (var feature in character.Features)
+                    {
+                        bool isOpen = _feature == feature.Id;
+                        <div class="st-ft @(isOpen ? "open" : "")" @key="feature.Id">
+                            <div class="st-ft-main" @onclick="() => _feature = isOpen ? null : feature.Id">
+                                <div class="st-ft-txt">
+                                    <div class="n">@feature.Name</div>
+                                    @if (!isOpen && feature.Description != "")
+                                    {
+                                        <div class="sub">@feature.Description</div>
+                                    }
+                                </div>
+                                <span class="st-caret">@(isOpen ? "▴" : "▾")</span>
+                            </div>
+                            @if (isOpen)
+                            {
+                                <div class="st-ft-more">@(feature.Description == "" ? "Описания нет." : feature.Description)</div>
+                            }
+                        </div>
+                    }
+                    @if (character.Features.Count == 0)
+                    {
+                        <div class="st-none">Особенностей пока нет.</div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="panel @Folded(Resources)">
+            <button class="st-head" @onclick="() => Toggle(Resources)">
+                <span class="st-caret @Closed(Resources)">▾</span><span class="panel-label">Умения класса</span><span class="meta">запасов: @character.Resources.Count</span>
+            </button>
+            @if (IsOpen(Resources))
+            {
+                <div class="st-body tight">
+                    @foreach (var resource in character.Resources)
+                    {
+                        var actions = character.SpecialActions.Where(a => a.ResourceId == resource.Id).ToList();
+                        <div class="st-rs" @key="resource.Id">
+                            <div class="st-rs-ico">@(actions.Select(a => a.Icon).FirstOrDefault(icon => icon != "") ?? "✶")</div>
+                            <div class="st-ft-txt">
+                                <div class="n">@resource.Name</div>
+                                @if (actions.Any(a => a.Name != resource.Name))
+                                {
+                                    <div class="sub">@string.Join(", ", actions.Select(a => a.Name))</div>
+                                }
+                                <div class="st-rc-row">
+                                    @foreach (var (text, kind) in StatTexts.Recharge(resource.Recharge))
+                                    {
+                                        <span class="st-rc @kind">@text</span>
+                                    }
+                                </div>
+                            </div>
+                            <div class="st-rs-max"><b>@resource.Max</b><small>всего</small></div>
+                        </div>
+                    }
+                    @foreach (var action in character.SpecialActions.Where(a => a.ResourceId is null))
+                    {
+                        <div class="st-rs" @key="action.Id">
+                            <div class="st-rs-ico">@(action.Icon == "" ? "✶" : action.Icon)</div>
+                            <div class="st-ft-txt">
+                                <div class="n">@action.Name</div>
+                                <div class="sub">без запаса</div>
+                            </div>
+                        </div>
+                    }
+                    @if (character.Resources.Count == 0 && character.SpecialActions.Count == 0)
+                    {
+                        <div class="st-none">Умений пока нет.</div>
+                    }
+                </div>
+            }
+        </div>
+        }
+    </div>
+
+    @if (_toast.Text is { } toast)
+    {
+        <div class="cc-toast" @onclick="_toast.Close">@toast</div>
+    }
+}
+else
+{
+    <LoadingMessage />
+}
+
+@code {
+    private const string Abilities = "abilities";
+    private const string Skills = "skills";
+    private const string Proficiencies = "proficiencies";
+    private const string Features = "features";
+    private const string Resources = "resources";
+
+    // Навыков Телосложения в правилах нет, поэтому столбцов два: Сила, Ловкость, Интеллект и Мудрость, Харизма.
+    private static readonly AbilityType[][] SkillColumns =
+    [
+        [AbilityType.Strength, AbilityType.Dexterity, AbilityType.Intelligence],
+        [AbilityType.Wisdom, AbilityType.Charisma],
+    ];
+
+    // Первый экран по макету: характеристики и навыки раскрыты, остальное свёрнуто.
+    private readonly HashSet<string> _folded = [Proficiencies, Features, Resources];
+    private readonly ToastTimer _toast;
+    private bool _isEditing;
+    private AbilityType? _ability;
+    private Skill? _skill;
+    private Guid? _feature;
+
+    public Stats() => _toast = new ToastTimer(StateHasChanged, TimeSpan.FromSeconds(3.5));
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _toast.Dispose();
+    }
+
+    private void ToggleEditing()
+    {
+        _isEditing = !_isEditing;
+        _toast.Close();
+    }
+
+    private void Say(string text) => _toast.Show(text);
+
+    private static IEnumerable<Skill> SkillsOf(AbilityType ability) =>
+        Enum.GetValues<Skill>().Where(skill => skill.Ability() == ability).OrderBy(Format.SkillName, StringComparer.Ordinal);
+
+    private static (string Title, List<string> Items)[] ProficiencyGroups(Character character) =>
+    [
+        ("Инструменты", character.ToolProficiencies),
+        ("Языки", character.Languages),
+        ("Мастерство оружия", character.WeaponMasteries),
+    ];
+
+    private bool IsOpen(string section) => !_folded.Contains(section);
+
+    private string Folded(string section) => IsOpen(section) ? "" : "st-folded";
+
+    private string Closed(string section) => IsOpen(section) ? "" : "closed";
+
+    private void Toggle(string section)
+    {
+        if (!_folded.Remove(section)) _folded.Add(section);
+    }
+}

@@ -1,0 +1,39 @@
+@inherits StatsEditSection
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Характеристики</span><span class="meta">значение и спасбросок</span></div>
+    <div class="st-body">
+        <StatsOval Character="Character" Selected="_ability" OnSelect="ability => _ability = ability" />
+
+        @{ var score = Character.Abilities.Get(_ability); }
+        <div class="st-ed-card flat">
+            <div class="st-ab-h"><span class="rb">@Format.Code(_ability)</span><span>@Format.FullName(_ability)</span></div>
+            <div class="st-ed-row">
+                <span class="st-ed-k">Значение<small>модификатор @Format.Signed(score.Modifier)</small></span>
+                <button class="sp-step" aria-label="Меньше" @onclick="() => Try(c => c.SetAbilityScore(_ability, score.Score - 1))">−</button>
+                <span class="sp-val">@score.Score</span>
+                <button class="sp-step" aria-label="Больше" @onclick="() => Try(c => c.SetAbilityScore(_ability, score.Score + 1))">+</button>
+            </div>
+            <button class="st-save-tg @(score.IsSaveProficient ? "on" : "")"
+                    @onclick="() => Do(c => c.SetSaveProficiency(_ability, !score.IsSaveProficient))">
+                <i class="st-pd"></i>владение спасброском
+            </button>
+        </div>
+        <div class="sp-note">Нажмите на медальон, чтобы выбрать другую характеристику.</div>
+
+        <div class="sp-field">
+            <span class="lab">Прибавка ко всем спасброскам</span>
+            <div class="sp-chips">
+                <span class="sp-chip @(Character.SaveBonusAbility is null ? "on" : "")" @onclick="() => Do(c => c.SetSaveBonusAbility(null))">нет</span>
+                @foreach (var ability in Enum.GetValues<AbilityType>())
+                {
+                    <span class="sp-chip @(Character.SaveBonusAbility == ability ? "on" : "")" @onclick="() => Do(c => c.SetSaveBonusAbility(ability))">@Format.ShortName(ability)</span>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private AbilityType _ability = AbilityType.Strength;
+}

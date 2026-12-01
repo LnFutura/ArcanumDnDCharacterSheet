@@ -1,0 +1,76 @@
+@inherits StatsEditSection
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Колдовство</span></div>
+    <div class="st-body">
+        <div class="sp-toggle-row" @onclick="ToggleSpellcasting">
+            <span class="sp-switch @(Character.Spellcasting is null ? "" : "on")"></span>Персонаж колдует
+        </div>
+
+        @if (Character.Spellcasting is { } casting)
+        {
+            int topLevel = casting.SlotLevels.Select(s => s.Level).DefaultIfEmpty(0).Max();
+            int shown = _showsAllLevels || topLevel > FirstLevels ? Character.MaxSpellLevel : FirstLevels;
+
+            <div class="sp-field">
+                <span class="lab">Заклинательная характеристика</span>
+                <div class="sp-chips">
+                    @foreach (var ability in Enum.GetValues<AbilityType>().Where(a => MentalAbilities.Contains(a) || a == casting.Ability))
+                    {
+                        <span class="sp-chip @(casting.Ability == ability ? "on" : "")" @onclick="() => Try(c => c.SetSpellcastingAbility(ability))">@Format.ShortName(ability)</span>
+                    }
+                </div>
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Ячейки по уровням</span>
+                <div class="st-slot-ed">
+                    @for (int i = 1; i <= shown; i++)
+                    {
+                        int level = i;
+                        int max = casting.Slot(level)?.Max ?? 0;
+                        <div class="st-slot-cell @(max == 0 ? "empty" : "")">
+                            <span class="cap">@level уровень</span>
+                            <div class="ctl">
+                                <button class="sp-step" aria-label="@($"Меньше ячеек {level} уровня")" @onclick="() => Try(c => c.SetSpellSlots(level, max - 1))">−</button>
+                                <span class="sp-val">@max</span>
+                                <button class="sp-step" aria-label="@($"Больше ячеек {level} уровня")" @onclick="() => Try(c => c.SetSpellSlots(level, max + 1))">+</button>
+                            </div>
+                        </div>
+                    }
+                </div>
+                @if (shown < Character.MaxSpellLevel)
+                {
+                    <button class="sp-lnk left" @onclick="() => _showsAllLevels = true">+ уровни @(FirstLevels + 1)–@Character.MaxSpellLevel</button>
+                }
+            </div>
+
+            <div class="sp-bonus-row">
+                <span class="lbl">Подготовлено, лимит<small>@(casting.TracksPrepared ? "заклинаний 1 уровня и выше" : "0 — учёт не ведётся, готово всё известное")</small></span>
+                <button class="sp-step" aria-label="Меньше" @onclick="() => Try(c => c.SetPreparedLimit(casting.PreparedLimit - 1))">−</button>
+                <span class="sp-val">@casting.PreparedLimit</span>
+                <button class="sp-step" aria-label="Больше" @onclick="() => Try(c => c.SetPreparedLimit(casting.PreparedLimit + 1))">+</button>
+            </div>
+
+            <div class="sp-toggle-row" @onclick="() => Try(c => c.SetSlotsOnShortRest(!casting.RestoresSlotsOnShortRest))">
+                <span class="sp-switch @(casting.RestoresSlotsOnShortRest ? "on" : "")"></span>Ячейки возвращаются на коротком отдыхе
+            </div>
+
+            <div class="sp-note">
+                Какие заклинания подготовлены, отмечается на «Магии»@(casting.TracksPrepared ? $": сейчас {casting.PreparedSpellIds.Count} из {casting.PreparedLimit}." : ".")
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private const int FirstLevels = 3;
+    private static readonly AbilityType[] MentalAbilities = [AbilityType.Intelligence, AbilityType.Wisdom, AbilityType.Charisma];
+
+    private bool _showsAllLevels;
+
+    private Task ToggleSpellcasting() =>
+        Character.Spellcasting is null
+            ? Try(c => c.StartSpellcasting(AbilityType.Intelligence))
+            : Try(c => c.StopSpellcasting());
+}

@@ -1,0 +1,104 @@
+@inherits StatsEditSection
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Особенности и черты</span></div>
+    <div class="st-body tight">
+        @foreach (var feature in Character.Features)
+        {
+            <div class="st-ft" @key="feature.Id">
+                @if (_editing == feature.Id)
+                {
+                    <div class="st-ed-card">
+                        <div class="sp-field"><span class="lab">Название</span><input class="sp-input" value="@_name" maxlength="80" @oninput="e => _name = Text(e)" /></div>
+                        <div class="sp-field"><span class="lab">Описание</span><textarea class="sp-input ta" maxlength="2000" value="@_description" @oninput="e => _description = Text(e)"></textarea></div>
+                        <div class="sp-foot">
+                            <button class="sp-btn ghost" @onclick="Close">Отмена</button>
+                            <button class="sp-btn" @onclick="() => Save(feature.Id)">Готово</button>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <div class="st-ft-main static">
+                        <div class="st-ft-txt"><div class="n">@feature.Name</div></div>
+                        <button class="st-mini" aria-label="@($"Изменить: {feature.Name}")" @onclick="() => Edit(feature)">✎</button>
+                        <button class="st-mini danger @(_armed == feature.Id ? "armed" : "")" aria-label="@($"Удалить: {feature.Name}")"
+                                @onclick="() => Remove(feature.Id)">@(_armed == feature.Id ? "?" : "✕")</button>
+                    </div>
+                }
+            </div>
+        }
+
+        @if (_isAdding)
+        {
+            <div class="st-ed-card">
+                <div class="panel-label">Новая особенность</div>
+                <div class="sp-field"><span class="lab">Название</span><input class="sp-input" value="@_name" maxlength="80" placeholder="Например, Тёмное зрение" @oninput="e => _name = Text(e)" /></div>
+                <div class="sp-field"><span class="lab">Описание</span><textarea class="sp-input ta" maxlength="2000" placeholder="Необязательно" value="@_description" @oninput="e => _description = Text(e)"></textarea></div>
+                <div class="sp-foot">
+                    <button class="sp-btn ghost" @onclick="Close">Отмена</button>
+                    <button class="sp-btn" @onclick="Add">Добавить</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="sp-add st-add" role="button" @onclick="StartAdding"><b>+</b>Особенность</div>
+        }
+    </div>
+</div>
+
+@code {
+    private Guid? _editing;
+    private Guid? _armed;
+    private bool _isAdding;
+    private string _name = "";
+    private string _description = "";
+
+    private void Edit(Feature feature)
+    {
+        _editing = feature.Id;
+        _isAdding = false;
+        _armed = null;
+        _name = feature.Name;
+        _description = feature.Description;
+    }
+
+    private void StartAdding()
+    {
+        _isAdding = true;
+        _editing = null;
+        _armed = null;
+        _name = "";
+        _description = "";
+    }
+
+    private void Close()
+    {
+        _editing = null;
+        _isAdding = false;
+    }
+
+    private async Task Save(Guid id)
+    {
+        if (await Try(c => c.UpdateFeature(id, _name, _description))) Close();
+    }
+
+    private async Task Add()
+    {
+        if (await Try(c => c.AddFeature(_name, _description))) Close();
+    }
+
+    // Текст особенности не восстановить, поэтому удаление срабатывает со второго нажатия.
+    private void Remove(Guid id)
+    {
+        if (_armed != id)
+        {
+            _armed = id;
+            return;
+        }
+
+        _armed = null;
+        Do(c => c.RemoveFeature(id));
+    }
+}

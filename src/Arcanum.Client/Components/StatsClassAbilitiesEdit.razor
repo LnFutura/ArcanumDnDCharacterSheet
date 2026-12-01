@@ -1,0 +1,236 @@
+@inherits StatsEditSection
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Умения класса</span></div>
+    <div class="st-body tight">
+        @if (Character.Resources.Count > 0)
+        {
+            <div class="st-grp first">Запасы</div>
+        }
+        @foreach (var resource in Character.Resources)
+        {
+            @if (_editing == resource.Id)
+            {
+                @* Ключ карточки не совпадает с ключом строки: иначе Blazor принял бы их за один элемент
+                   и при замене потерял бы его класс. *@
+                <div class="st-ed-card" @key="@($"edit-{resource.Id}")">
+                    <div class="sp-field"><span class="lab">Название</span><input class="sp-input" value="@_name" maxlength="80" @oninput="e => _name = Text(e)" /></div>
+                    <div class="sp-bonus-row">
+                        <span class="lbl">Запас, всего</span>
+                        <input class="st-hp-in" inputmode="numeric" maxlength="3" aria-label="Запас, всего" value="@_supply" @oninput="e => _supply = Text(e)" />
+                    </div>
+                    <div class="sp-field">
+                        <span class="lab">Восстанавливается</span>
+                        <div class="st-seg three">
+                            @foreach (var (recharge, label) in Recharges)
+                            {
+                                <button class="@(_recharge == recharge ? "on" : "")" @onclick="() => _recharge = recharge">@label</button>
+                            }
+                        </div>
+                    </div>
+                    <div class="sp-foot">
+                        <button class="sp-btn ghost" @onclick="Close">Отмена</button>
+                        <button class="sp-btn" @onclick="() => SaveResource(resource.Id)">Готово</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="st-rs" @key="resource.Id">
+                    <div class="st-ft-txt">
+                        <div class="n">@resource.Name</div>
+                        <div class="sub">@resource.Max · @string.Join(", ", StatTexts.Recharge(resource.Recharge).Select(r => r.Text))</div>
+                    </div>
+                    <button class="st-mini" aria-label="@($"Изменить: {resource.Name}")" @onclick="() => EditResource(resource)">✎</button>
+                    <button class="st-mini danger @(_armed == resource.Id ? "armed" : "")" aria-label="@($"Удалить: {resource.Name}")"
+                            @onclick="() => Remove(resource.Id, c => c.RemoveResource(resource.Id))">@(_armed == resource.Id ? "?" : "✕")</button>
+                </div>
+            }
+        }
+
+        @if (Character.SpecialActions.Count > 0)
+        {
+            <div class="st-grp @(Character.Resources.Count == 0 ? "first" : "")">Действия</div>
+        }
+        @foreach (var action in Character.SpecialActions)
+        {
+            @if (_editing == action.Id)
+            {
+                <div class="st-ed-card" @key="@($"edit-{action.Id}")">
+                    <div class="sp-field"><span class="lab">Название</span><input class="sp-input" value="@_name" maxlength="80" @oninput="e => _name = Text(e)" /></div>
+                    <div class="sp-field"><span class="lab">Описание</span><textarea class="sp-input ta" maxlength="2000" value="@_description" @oninput="e => _description = Text(e)"></textarea></div>
+                    <div class="sp-field">
+                        <span class="lab">Чем тратится</span>
+                        <div class="st-seg four">
+                            @foreach (var (kind, label) in Kinds)
+                            {
+                                <button class="@(_kind == kind ? "on" : "")" @onclick="() => _kind = kind">@label</button>
+                            }
+                        </div>
+                    </div>
+                    <div class="sp-foot">
+                        <button class="sp-btn ghost" @onclick="Close">Отмена</button>
+                        <button class="sp-btn" @onclick="() => SaveAction(action.Id)">Готово</button>
+                    </div>
+                </div>
+            }
+            else
+            {
+                <div class="st-rs" @key="action.Id">
+                    <div class="st-ft-txt">
+                        <div class="n">@action.Name</div>
+                        <div class="sub">@KindLabel(action.Kind)@(Character.Resources.FirstOrDefault(r => r.Id == action.ResourceId) is { } source ? $" · тратит: {source.Name}" : "")</div>
+                    </div>
+                    <button class="st-mini" aria-label="@($"Изменить: {action.Name}")" @onclick="() => EditAction(action)">✎</button>
+                    <button class="st-mini danger @(_armed == action.Id ? "armed" : "")" aria-label="@($"Удалить: {action.Name}")"
+                            @onclick="() => Remove(action.Id, c => c.RemoveSpecialAction(action.Id))">@(_armed == action.Id ? "?" : "✕")</button>
+                </div>
+            }
+        }
+
+        @if (_isAdding)
+        {
+            <div class="st-ed-card">
+                <div class="panel-label">Новое умение</div>
+                <div class="sp-field"><span class="lab">Название</span><input class="sp-input" value="@_name" maxlength="80" placeholder="Например, Второе дыхание" @oninput="e => _name = Text(e)" /></div>
+                <div class="sp-field"><span class="lab">Описание</span><textarea class="sp-input ta" maxlength="2000" placeholder="Что делает умение" value="@_description" @oninput="e => _description = Text(e)"></textarea></div>
+                <div class="sp-field">
+                    <span class="lab">Чем тратится</span>
+                    <div class="st-seg four">
+                        @foreach (var (kind, label) in Kinds)
+                        {
+                            <button class="@(_kind == kind ? "on" : "")" @onclick="() => _kind = kind">@label</button>
+                        }
+                    </div>
+                </div>
+                <div class="sp-bonus-row">
+                    <span class="lbl">Запас, всего<small>0 — без запаса</small></span>
+                    <input class="st-hp-in" inputmode="numeric" maxlength="3" aria-label="Запас, всего" value="@_supply" @oninput="e => _supply = Text(e)" />
+                </div>
+                <div class="sp-field">
+                    <span class="lab">Восстанавливается</span>
+                    <div class="st-seg three">
+                        @foreach (var (recharge, label) in Recharges)
+                        {
+                            <button class="@(_recharge == recharge ? "on" : "")" @onclick="() => _recharge = recharge">@label</button>
+                        }
+                    </div>
+                </div>
+                <div class="sp-toggle-row" @onclick="() => _isHealing = !_isHealing">
+                    <span class="sp-switch @(_isHealing ? "on" : "")"></span>Лечит из запаса, как Наложение рук
+                </div>
+                <div class="sp-foot">
+                    <button class="sp-btn ghost" @onclick="Close">Отмена</button>
+                    <button class="sp-btn" @onclick="Add">Добавить</button>
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="sp-add st-add" role="button" @onclick="StartAdding"><b>+</b>Умение</div>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly (RechargeType Recharge, string Label)[] Recharges =
+    [
+        (RechargeType.ShortRest, "Короткий"), (RechargeType.OneOnShortRest, "1 на коротком"), (RechargeType.LongRest, "Долгий"),
+    ];
+
+    private static readonly (ActionKind? Kind, string Label)[] Kinds =
+    [
+        (ActionKind.Action, "Действие"), (ActionKind.BonusAction, "Бонус"), (ActionKind.Reaction, "Реакция"), (null, "Ничего"),
+    ];
+
+    private Guid? _editing;
+    private Guid? _armed;
+    private bool _isAdding;
+    private string _name = "";
+    private string _description = "";
+    private string _supply = "0";
+    private ActionKind? _kind = ActionKind.Action;
+    private RechargeType _recharge = RechargeType.LongRest;
+    private bool _isHealing;
+
+    private static string KindLabel(ActionKind? kind) => Kinds.First(k => k.Kind == kind).Label switch
+    {
+        "Ничего" => "без действия",
+        var label => label,
+    };
+
+    private void EditResource(Resource resource)
+    {
+        Close();
+        _editing = resource.Id;
+        _name = resource.Name;
+        _supply = resource.Max.ToString();
+        _recharge = resource.Recharge;
+    }
+
+    private void EditAction(SpecialAction action)
+    {
+        Close();
+        _editing = action.Id;
+        _name = action.Name;
+        _description = action.Description;
+        _kind = action.Kind;
+    }
+
+    private void StartAdding()
+    {
+        Close();
+        _isAdding = true;
+        _name = "";
+        _description = "";
+        _supply = "0";
+        _kind = ActionKind.Action;
+        _recharge = RechargeType.LongRest;
+        _isHealing = false;
+    }
+
+    private void Close()
+    {
+        _editing = null;
+        _isAdding = false;
+        _armed = null;
+    }
+
+    private async Task SaveResource(Guid id)
+    {
+        if (!int.TryParse(_supply.Trim(), out int max))
+        {
+            await OnSay.InvokeAsync("Запас — это число.");
+            return;
+        }
+        if (await Try(c => c.UpdateResource(id, _name, max, _recharge))) Close();
+    }
+
+    private async Task SaveAction(Guid id)
+    {
+        if (await Try(c => c.UpdateSpecialAction(id, _name, _description, _kind))) Close();
+    }
+
+    private async Task Add()
+    {
+        if (!int.TryParse(_supply.Trim(), out int supply))
+        {
+            await OnSay.InvokeAsync("Запас — это число. Без запаса поставьте 0.");
+            return;
+        }
+        if (await Try(c => c.AddClassAbility(_name, _description, _kind, supply, _recharge, _isHealing))) Close();
+    }
+
+    // Умение с описанием заново придётся вводить руками, поэтому удаление срабатывает со второго нажатия.
+    private void Remove(Guid id, Action<Character> remove)
+    {
+        if (_armed != id)
+        {
+            _armed = id;
+            return;
+        }
+
+        _armed = null;
+        Do(remove);
+    }
+}

@@ -1,0 +1,87 @@
+@inherits StatsEditSection
+@using Arcanum.Domain.Creation
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Владения</span></div>
+    <div class="st-body">
+        @foreach (var group in Groups)
+        {
+            var items = group.Items(Character);
+            <div>
+                <div class="st-grp">@group.Title</div>
+                <div class="st-plates">
+                    @foreach (var item in items)
+                    {
+                        // Общий язык знает каждый персонаж: убрать его нельзя.
+                        bool isFixed = group.Kind == Kind.Language && item == CreationCatalog.CommonLanguage;
+                        <span class="st-plate @(isFixed ? "" : "x")">
+                            @item
+                            @if (!isFixed)
+                            {
+                                <button aria-label="@($"Убрать: {item}")" @onclick="() => Do(c => group.Remove(c, item))">✕</button>
+                            }
+                        </span>
+                    }
+                    @if (_adding != group.Kind)
+                    {
+                        <span class="st-plate add" role="button" @onclick="() => Open(group.Kind)">+ @group.AddLabel</span>
+                    }
+                </div>
+                @if (_adding == group.Kind)
+                {
+                    <div class="st-add-line">
+                        <input class="sp-input" list="@($"st-list-{group.Kind}")" value="@_text" maxlength="60" placeholder="@group.Placeholder"
+                               @oninput="e => _text = Text(e)" @onkeydown="e => OnKey(e, group)" />
+                        <datalist id="@($"st-list-{group.Kind}")">
+                            @foreach (var option in group.Options.Except(items))
+                            {
+                                <option value="@option"></option>
+                            }
+                        </datalist>
+                        <button class="sp-btn" @onclick="() => Add(group)">Добавить</button>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private enum Kind { Tool, Language, Mastery }
+
+    private sealed record Group(
+        Kind Kind, string Title, string AddLabel, string Placeholder, IReadOnlyList<string> Options,
+        Func<Character, List<string>> Items, Func<Character, string, string?> Add, Action<Character, string> Remove);
+
+    // Подсказки берутся из справочника SRD, но ввести можно любое название: инструментов в справочнике нет вовсе.
+    private static readonly Group[] Groups =
+    [
+        new(Kind.Tool, "Инструменты", "Инструмент", "Например, Воровские инструменты", [],
+            c => c.ToolProficiencies, (c, name) => c.AddTool(name), (c, name) => c.RemoveTool(name)),
+        new(Kind.Language, "Языки", "Язык", "Например, Эльфийский", CreationCatalog.Languages,
+            c => c.Languages, (c, name) => c.AddLanguage(name), (c, name) => c.RemoveLanguage(name)),
+        new(Kind.Mastery, "Мастерство оружия", "Оружие", "Например, Длинный меч", [.. CreationCatalog.Weapons.Select(w => w.Name)],
+            c => c.WeaponMasteries, (c, name) => c.AddWeaponMastery(name), (c, name) => c.RemoveWeaponMastery(name)),
+    ];
+
+    private Kind? _adding;
+    private string _text = "";
+
+    private void Open(Kind kind)
+    {
+        _adding = kind;
+        _text = "";
+    }
+
+    private async Task Add(Group group)
+    {
+        string name = _text;
+        if (await Try(c => group.Add(c, name)))
+        {
+            _adding = null;
+            _text = "";
+        }
+    }
+
+    private Task OnKey(KeyboardEventArgs e, Group group) => e.Key == "Enter" ? Add(group) : Task.CompletedTask;
+}

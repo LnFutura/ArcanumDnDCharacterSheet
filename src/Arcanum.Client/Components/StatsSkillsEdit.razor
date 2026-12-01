@@ -1,0 +1,46 @@
+@inherits StatsEditSection
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Навыки</span><span class="meta">квадрат — владение, ромб — компетентность</span></div>
+    <div class="st-body">
+        <div class="st-sk-groups">
+            @foreach (var column in Columns)
+            {
+                <div class="st-sk-col">
+                    @foreach (var ability in column)
+                    {
+                        <div class="st-sk-grp">
+                            <div class="st-sk-grp-h"><span class="rb">@Format.Code(ability)</span><span class="mod">@Format.FullName(ability)</span></div>
+                            @foreach (var skill in SkillsOf(ability))
+                            {
+                                bool isProficient = Character.IsProficient(skill);
+                                bool hasExpertise = Character.HasExpertise(skill);
+                                string name = Format.SkillName(skill);
+                                <div class="st-sk-e">
+                                    <button class="st-tg @(isProficient ? "on" : "")" aria-label="@($"Владение: {name}")"
+                                            @onclick="() => Do(c => c.SetSkillProficiency(skill, !isProficient))">@(isProficient ? "✓" : "")</button>
+                                    <span class="n">@name</span>
+                                    <button class="st-tg ex @(hasExpertise ? "on" : "")" aria-label="@($"Компетентность: {name}")"
+                                            @onclick="() => Do(c => c.SetSkillExpertise(skill, !hasExpertise))"><i></i></button>
+                                </div>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+        <div class="st-sk-legend"><span><i class="dot"></i>владение</span><span><i class="ex"></i>компетентность</span></div>
+    </div>
+</div>
+
+@code {
+    // Навыков Телосложения в правилах нет, поэтому столбцов два, как на просмотре.
+    private static readonly AbilityType[][] Columns =
+    [
+        [AbilityType.Strength, AbilityType.Dexterity, AbilityType.Intelligence],
+        [AbilityType.Wisdom, AbilityType.Charisma],
+    ];
+
+    private static IEnumerable<Skill> SkillsOf(AbilityType ability) =>
+        Enum.GetValues<Skill>().Where(skill => skill.Ability() == ability).OrderBy(Format.SkillName, StringComparer.Ordinal);
+}

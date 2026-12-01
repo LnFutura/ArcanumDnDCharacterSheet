@@ -1,0 +1,60 @@
+@inherits StatsEditSection
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Основное</span></div>
+    <div class="st-body">
+        <div class="sp-field">
+            <span class="lab">Имя</span>
+            @* Ключ меняется при отказе: поле создаётся заново и снова показывает прежнее имя. *@
+            <input class="sp-input" @key="_nameVersion" value="@Character.Name" maxlength="60" @onchange="Rename" />
+        </div>
+        <div class="st-row2">
+            <div class="sp-field">
+                <span class="lab">Вид</span>
+                <input class="sp-input" value="@Character.Species" maxlength="40"
+                       @onchange="e => Do(c => c.SetOrigin(Text(e), c.CharacterClass, c.Subclass))" />
+            </div>
+            <div class="sp-field">
+                <span class="lab">Класс</span>
+                <input class="sp-input" value="@Character.CharacterClass" maxlength="40"
+                       @onchange="e => Do(c => c.SetOrigin(c.Species, Text(e), c.Subclass))" />
+            </div>
+        </div>
+        <div class="sp-field">
+            <span class="lab">Подкласс</span>
+            <input class="sp-input" value="@Character.Subclass" maxlength="60" placeholder="Необязательно"
+                   @onchange="e => Do(c => c.SetOrigin(c.Species, c.CharacterClass, Text(e)))" />
+        </div>
+        <div class="st-ed-row">
+            <span class="st-ed-k">Скорость<small>футов</small></span>
+            <button class="sp-step" aria-label="Меньше" @onclick="() => Try(c => c.SetSpeed(c.Speed - SpeedStep))">−</button>
+            <span class="sp-val">@Character.Speed</span>
+            <button class="sp-step" aria-label="Больше" @onclick="() => Try(c => c.SetSpeed(c.Speed + SpeedStep))">+</button>
+        </div>
+        <div class="st-ed-row">
+            <span class="st-ed-k">Атак за действие</span>
+            <button class="sp-step" aria-label="Меньше" @onclick="() => Try(c => c.SetAttacksPerAction(c.AttacksPerAction - 1))">−</button>
+            <span class="sp-val">@Character.AttacksPerAction</span>
+            <button class="sp-step" aria-label="Больше" @onclick="() => Try(c => c.SetAttacksPerAction(c.AttacksPerAction + 1))">+</button>
+        </div>
+        <div class="sp-field">
+            <span class="lab">Кость хитов</span>
+            <div class="sp-chips">
+                @foreach (int sides in Character.HitDice)
+                {
+                    <span class="sp-chip @(Character.HitDie == sides ? "on" : "")" @onclick="() => Try(c => c.SetHitDie(sides))">@($"к{sides}")</span>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private const int SpeedStep = 5;
+    private int _nameVersion;
+
+    private async Task Rename(ChangeEventArgs e)
+    {
+        if (!await Try(c => c.Rename(Text(e)))) _nameVersion++;
+    }
+}

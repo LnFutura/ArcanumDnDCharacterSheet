@@ -38,4 +38,31 @@ public class StatTextsTests
 
         Assert.Equal("Ловкость 15: модификатор +2 = (15 − 10) / 2, округление вниз\nСпасбросок +2 = модификатор +2", text);
     }
+
+    [Fact]
+    public void Skill_ShowsWhatTheBonusIsMadeOf()
+    {
+        var aldric = DemoCharacters.Aldric();   // 6 уровень: мастерство +3
+        aldric.SkillProficiencies = [Skill.Athletics, Skill.Persuasion];
+        aldric.SkillExpertise = [Skill.Persuasion];
+
+        Assert.Equal("Сила +3, мастерство +3", StatTexts.Skill(aldric, Skill.Athletics));
+        Assert.Equal("Харизма +3, мастерство +3, компетентность +3", StatTexts.Skill(aldric, Skill.Persuasion));
+        Assert.Equal("Интеллект −1", StatTexts.Skill(aldric, Skill.Arcana));
+        Assert.Equal(9, aldric.SkillBonus(Skill.Persuasion));
+    }
+
+    [Fact]
+    public void Recharge_SaysWhenTheSupplyComesBack()
+    {
+        Assert.Equal([("короткий отдых", "short")], StatTexts.Recharge(RechargeType.ShortRest));
+        Assert.Equal([("1 на коротком", "short"), ("все на долгом", "long")], StatTexts.Recharge(RechargeType.OneOnShortRest));
+        Assert.Equal([("долгий отдых", "long")], StatTexts.Recharge(RechargeType.LongRest));
+    }
+
+    [Fact]
+    public void AbilityCodes_AreLatinAsInRulebooks()
+    {
+        Assert.Equal("STR DEX CON INT WIS CHA", string.Join(" ", Enum.GetValues<AbilityType>().Select(Format.Code)));
+    }
 }

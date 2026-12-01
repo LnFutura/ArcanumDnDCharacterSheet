@@ -1,0 +1,34 @@
+@inherits StatsEditSection
+
+<div class="panel">
+    <div class="st-head static"><span class="panel-label">Уровень и хиты</span></div>
+    <div class="st-body tight">
+        <div class="st-ed-row">
+            <span class="st-ed-k">Уровень</span>
+            <button class="sp-step" aria-label="Понизить уровень" @onclick="() => Try(c => c.SetLevel(c.Level - 1))">−</button>
+            <span class="sp-val">@Character.Level</span>
+            <button class="sp-step" aria-label="Повысить уровень" @onclick="() => Try(c => c.SetLevel(c.Level + 1))">+</button>
+        </div>
+        <div class="st-computed">Мастерство <b>@Format.Signed(Character.ProficiencyBonus)</b> считается по уровню</div>
+        <div class="st-ed-row">
+            <span class="st-ed-k">
+                Максимум хитов
+                <small>за уровень: @($"к{Character.HitDie}") @Format.Signed(Character.Abilities.Constitution.Modifier) (Тел) или ровно @Character.FixedHitPointsPerLevel</small>
+            </span>
+            <input class="st-hp-in" @key="_hpVersion" inputmode="numeric" maxlength="4" aria-label="Максимум хитов"
+                   value="@Character.HitPoints.Max" @onchange="SetMax" />
+        </div>
+    </div>
+</div>
+
+@code {
+    private int _hpVersion;
+
+    private async Task SetMax(ChangeEventArgs e)
+    {
+        bool accepted = Number(e) is int max
+            ? await Try(c => c.SetMaxHitPoints(max))
+            : await Try(_ => "Максимум хитов — это число.");
+        if (!accepted) _hpVersion++;
+    }
+}
