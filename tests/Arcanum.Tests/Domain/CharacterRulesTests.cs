@@ -51,6 +51,33 @@ public class CharacterRulesTests
     }
 
     [Fact]
+    public void Expertise_DoublesProficiencyBonus()
+    {
+        // Паладин 5 уровня: мастерство +3, Харизма +3.
+        var paladin = TestCharacters.Paladin();
+        paladin.SkillProficiencies = [Skill.Persuasion];
+        paladin.SkillExpertise = [Skill.Persuasion];
+
+        Assert.True(paladin.HasExpertise(Skill.Persuasion));
+        Assert.Equal(9, paladin.SkillBonus(Skill.Persuasion));     // +3 и мастерство дважды
+        Assert.Empty(paladin.Validate());
+
+        // Без владения компетентности нет: такая запись не проходит проверку и бонуса не даёт.
+        paladin.SkillProficiencies.Clear();
+        Assert.False(paladin.HasExpertise(Skill.Persuasion));
+        Assert.Equal(3, paladin.SkillBonus(Skill.Persuasion));
+        Assert.NotEmpty(paladin.Validate());
+    }
+
+    [Fact]
+    public void Expertise_CountsInPassivePerception()
+    {
+        var scout = new Character { Level = 5, SkillProficiencies = [Skill.Perception], SkillExpertise = [Skill.Perception] };
+
+        Assert.Equal(16, scout.PassivePerception);     // 10 + Мудрость 0 + 3 + 3
+    }
+
+    [Fact]
     public void EverySkill_HasAbility()
     {
         // Таблица навыков SRD 5.2.1: один на Силу, три на Ловкость, по пять на Интеллект и Мудрость, четыре на Харизму.

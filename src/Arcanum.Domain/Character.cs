@@ -6,7 +6,7 @@ namespace Arcanum.Domain;
 /// Персонаж — корень агрегата: все его части (хиты, характеристики, ресурсы, защиты, колдовство)
 /// меняются только через его методы и сохраняются вместе с ним.
 /// </summary>
-public class Character
+public partial class Character
 {
     public const int MinLevel = 1;
     public const int MaxLevel = 20;
@@ -65,6 +65,9 @@ public class Character
     /// <summary>Навыки, которыми персонаж владеет. Бонус навыка считает SkillBonus.</summary>
     public List<Skill> SkillProficiencies { get; set; } = [];
 
+    /// <summary>Навыки с компетентностью: бонус мастерства к ним удваивается. Только из числа тех, которыми персонаж владеет.</summary>
+    public List<Skill> SkillExpertise { get; set; } = [];
+
     public List<string> ToolProficiencies { get; set; } = [];
     public List<string> Languages { get; set; } = [];
 
@@ -86,8 +89,12 @@ public class Character
 
     public bool IsProficient(Skill skill) => SkillProficiencies.Contains(skill);
 
+    public bool HasExpertise(Skill skill) => IsProficient(skill) && SkillExpertise.Contains(skill);
+
     public int SkillBonus(Skill skill) =>
-        Abilities.Get(skill.Ability()).Modifier + (IsProficient(skill) ? ProficiencyBonus : 0);
+        Abilities.Get(skill.Ability()).Modifier
+        + (IsProficient(skill) ? ProficiencyBonus : 0)
+        + (HasExpertise(skill) ? ProficiencyBonus : 0);
 
     public int PassivePerception => 10 + SkillBonus(Skill.Perception);
 
@@ -412,6 +419,45 @@ public class Character
 
     // --- Заклинания ---
 
+    /// <summary>
+    /// Дать персонажу колдовство без ячеек: так появляются заговоры от вида или черты у того,
+    /// чей класс заклинаний не даёт. Возвращает текст ошибки или null.
+    /// </summary>
+    public string? StartSpellcasting(AbilityType ability)
+    {
+        if (Spellcasting is not null) return "Персонаж уже владеет колдовством.";
+
+        Spellcasting = new Spellcasting { Ability = ability };
+        return null;
+    }
+
+    /// <summary>Добавить заклинание в список известных. Возвращает текст ошибки или null.</summary>
+    public string? LearnSpell(Spell spell)
+    {
+        if (Spellcasting is null) return NoSpellcasting;
+        if (Spellcasting.KnownSpellIds.Contains(spell.Id)) return "Персонаж уже знает это заклинание.";
+
+        Spellcasting.KnownSpellIds.Add(spell.Id);
+        return null;
+    }
+
+    /// <summary>
+    /// Убрать заклинание из известных. Концентрация на нём прерывается. Заклинание, которое накладывает
+    /// умение без ячейки, убрать нельзя: умение осталось бы без него. Возвращает текст ошибки или null.
+    /// </summary>
+    public string? ForgetSpell(Guid spellId)
+    {
+        if (Spellcasting is null || !Spellcasting.KnownSpellIds.Contains(spellId)) return "Персонаж не знает этого заклинания.";
+
+        var dependent = Resources.FirstOrDefault(r => r.FreeSpellId == spellId);
+        if (dependent is not null) return $"Это заклинание накладывает умение «{dependent.Name}»: убрать его нельзя.";
+
+        if (Concentration.SpellId == spellId) DropConcentration();
+        Spellcasting.KnownSpellIds.Remove(spellId);
+        Spellcasting.PreparedSpellIds.Remove(spellId);
+        return null;
+    }
+
     /// <summary>Заряд, который наложит заклинание без ячейки; null — такого заряда сейчас нет.</summary>
     public Resource? FreeCastFor(Spell spell) =>
         Resources.FirstOrDefault(r => r.FreeSpellId == spell.Id && r.Current > 0);
@@ -429,6 +475,7 @@ public class Character
     {
         if (Spellcasting is null) return "Персонаж не владеет колдовством.";
         if (!Spellcasting.KnownSpellIds.Contains(spell.Id)) return "Персонаж не знает этого заклинания.";
+        if (!IsPrepared(spell)) return "Заклинание не подготовлено.";
         if (HitPoints.Current == 0) return "Без сознания нельзя действовать.";
 
         var action = spell.CastingAction;
@@ -586,8 +633,10 @@ public class Character
         if (Defenses.GroupBy(d => d.DamageType).Any(g => g.Count() > 1))
             errors.Add("На один тип урона допускается только одна защита.");
 
-        if (SkillProficiencies.Distinct().Count() != SkillProficiencies.Count)
+        if (SkillProficiencies.Distinct().Count() != SkillProficiencies.Count || SkillExpertise.Distinct().Count() != SkillExpertise.Count)
             errors.Add("Навык не может быть отмечен дважды.");
+        if (SkillExpertise.Except(SkillProficiencies).Any())
+            errors.Add("Компетентность возможна только в навыке, которым персонаж владеет.");
         if (Gold < 0) errors.Add("Золота не может быть меньше нуля.");
         if (ToolProficiencies.Concat(Languages).Concat(WeaponMasteries).Concat(Equipment).Any(string.IsNullOrWhiteSpace))
             errors.Add("В списках инструментов, языков, мастерства оружия и снаряжения не должно быть пустых строк.");
@@ -617,6 +666,9 @@ public class Character
             }
             if (Spellcasting.SlotLevels.GroupBy(s => s.Level).Any(g => g.Count() > 1))
                 errors.Add("Каждый уровень ячеек должен встречаться один раз.");
+            if (Spellcasting.PreparedLimit < 0) errors.Add("Лимит подготовленных заклинаний не может быть отрицательным.");
+            if (Spellcasting.PreparedSpellIds.Except(Spellcasting.KnownSpellIds).Any())
+                errors.Add("Подготовить можно только известное заклинание.");
         }
 
         // Требует ли заклинание концентрации, знает только справочник; здесь проверяем, что оно хотя бы известно.

@@ -12,7 +12,25 @@ public class Spellcasting
     // Персонаж хранит только ссылки на заклинания; сами карточки лежат в справочнике (агрегат Spell).
     public List<Guid> KnownSpellIds { get; set; } = [];
 
+    /// <summary>
+    /// Сколько заклинаний 1 уровня и выше можно держать подготовленными. 0 — учёт не ведётся,
+    /// и накладывать можно любое известное: так было до появления отметок.
+    /// </summary>
+    public int PreparedLimit { get; set; }
+
+    /// <summary>Отмеченные как подготовленные. Заговоры сюда не входят: они готовы всегда.</summary>
+    public List<Guid> PreparedSpellIds { get; set; } = [];
+
+    public bool TracksPrepared => PreparedLimit > 0;
+
     public SpellSlotLevel? Slot(int level) => SlotLevels.FirstOrDefault(s => s.Level == level);
+
+    /// <summary>
+    /// Самые слабые ячейки, которыми накладывается заклинание такого уровня, даже если они сейчас потрачены.
+    /// У колдуна все ячейки одного уровня, поэтому для заклинания 1 уровня это могут быть ячейки 3-го.
+    /// </summary>
+    public SpellSlotLevel? SlotFor(int spellLevel) =>
+        SlotLevels.Where(s => s.Level >= spellLevel).MinBy(s => s.Level);
 
     /// <summary>Потратить ячейку указанного уровня. Возвращает false, если такого уровня нет или ячейки кончились.</summary>
     public bool SpendSlot(int level) => Slot(level)?.Spend() ?? false;

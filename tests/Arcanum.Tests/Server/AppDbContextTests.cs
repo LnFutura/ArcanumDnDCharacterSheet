@@ -1,5 +1,7 @@
 using Arcanum.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace Arcanum.Tests.Server;
 
@@ -95,6 +97,7 @@ public class AppDbContextTests
         original.Biography = "Вырос при храме.";
         original.Gold = 9;
         original.SkillProficiencies = [Skill.Athletics, Skill.SleightOfHand];
+        original.SkillExpertise = [Skill.SleightOfHand];
         original.ToolProficiencies = ["Игровой набор"];
         original.Languages = ["Общий", "Драконий"];
         original.WeaponMasteries = ["Длинный меч", "Метательное копьё"];
@@ -117,6 +120,7 @@ public class AppDbContextTests
             Assert.Equal("Вырос при храме.", loaded.Biography);
             Assert.Equal(9, loaded.Gold);
             Assert.Equal([Skill.Athletics, Skill.SleightOfHand], loaded.SkillProficiencies);
+            Assert.Equal([Skill.SleightOfHand], loaded.SkillExpertise);
             Assert.Equal(["Игровой набор"], loaded.ToolProficiencies);
             Assert.Equal(["Общий", "Драконий"], loaded.Languages);
             Assert.Equal(["Длинный меч", "Метательное копьё"], loaded.WeaponMasteries);
@@ -127,6 +131,41 @@ public class AppDbContextTests
         using var check = database.CreateContext();
         var stored = check.Database.SqlQueryRaw<string>("SELECT SkillProficiencies AS Value FROM Characters").Single();
         Assert.Equal("[\"Athletics\",\"SleightOfHand\"]", stored);
+    }
+
+    [Fact]
+    public void CasterSavedBeforePreparedSpells_KeepsSpellcastingAfterMigration()
+    {
+        // Откат на шаг назад и повтор миграции воспроизводят базу, где заклинатель сохранён до появления
+        // отметок «подготовлено»: новые столбцы у его строки появляются пустыми, и миграция должна их заполнить.
+        using var database = new TestDatabase();
+        var aldric = DemoCharacters.Aldric();
+        var fighter = DemoCharacters.Aldric();
+        fighter.Id = Guid.NewGuid();
+        fighter.Spellcasting = null;
+        fighter.Resources.RemoveAll(r => r.FreeSpellId is not null);
+        using (var context = database.CreateContext())
+        {
+            context.Characters.AddRange(aldric, fighter);
+            context.SaveChanges();
+
+            var migrator = context.GetService<IMigrator>();
+            migrator.Migrate("AddSkillExpertise");
+            migrator.Migrate();
+        }
+
+        using var check = database.CreateContext();
+        var loaded = check.Characters.Single(c => c.Id == aldric.Id);
+
+        Assert.NotNull(loaded.Spellcasting);
+        Assert.Equal(6, loaded.Spellcasting.KnownSpellIds.Count);
+        Assert.Equal(2, loaded.Spellcasting.SlotLevels.Count);
+        Assert.Equal(0, loaded.Spellcasting.PreparedLimit);
+        Assert.Empty(loaded.Spellcasting.PreparedSpellIds);
+        Assert.Empty(loaded.Validate());
+
+        // Тому, кто не колдует, колдовство при этом не приписывается.
+        Assert.Null(check.Characters.Single(c => c.Id == fighter.Id).Spellcasting);
     }
 
     [Fact]

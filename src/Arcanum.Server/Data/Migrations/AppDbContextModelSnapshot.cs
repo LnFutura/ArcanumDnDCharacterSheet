@@ -78,6 +78,10 @@ namespace Arcanum.Server.Data.Migrations
                     b.Property<string>("SaveBonusAbility")
                         .HasColumnType("TEXT");
 
+                    b.PrimitiveCollection<string>("SkillExpertise")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
                     b.PrimitiveCollection<string>("SkillProficiencies")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -625,6 +629,13 @@ namespace Arcanum.Server.Data.Migrations
                                 .HasColumnType("TEXT");
 
                             b1.PrimitiveCollection<string>("KnownSpellIds")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("PreparedLimit")
+                                .HasColumnType("INTEGER");
+
+                            b1.PrimitiveCollection<string>("PreparedSpellIds")
                                 .IsRequired()
                                 .HasColumnType("TEXT");
 
