@@ -1,0 +1,75 @@
+@* Заклинание в списке персонажа: строка, которая раскрывается в полную карточку. *@
+@{
+    var text = SpellTexts.For(Spell);
+    bool isOwn = Spell.Source == SpellSource.Custom;
+}
+
+<div class="sp-row @(IsOpen ? "open" : "") @(Preparation == SpellPreparation.NotPrepared ? "idle" : "")">
+    <div class="sp-main" @onclick="OnToggle">
+        <div class="sp-ico @(isOwn ? "own" : "")">@text.Icon</div>
+        <div class="sp-txt">
+            <div class="sp-name">
+                <span>@text.Name</span>
+                <SpellTags Spell="Spell" />
+                @if (FreeCasts is int casts)
+                {
+                    <span class="sp-tag free" title="Накладывается без ячейки">@casts× даром</span>
+                }
+                @if (Preparation == SpellPreparation.Prepared)
+                {
+                    <span class="sp-tag ready" title="Подготовлено">✓</span>
+                }
+            </div>
+            <div class="sp-sub">@SpellTexts.School(Spell) · @SpellTexts.Range(Spell)</div>
+        </div>
+        <span class="sp-time @TimeClass">@SpellTexts.Time(Spell)</span>
+    </div>
+
+    @if (IsOpen)
+    {
+        <div class="sp-more">
+            <SpellDetails Spell="Spell" />
+            @if (Preparation is SpellPreparation.Prepared or SpellPreparation.NotPrepared)
+            {
+                bool isPrepared = Preparation == SpellPreparation.Prepared;
+                <div class="sp-toggle-row" @onclick="() => OnPrepare.InvokeAsync(!isPrepared)">
+                    <span class="sp-switch @(isPrepared ? "on" : "")"></span>Подготовлено
+                </div>
+            }
+            else if (Preparation == SpellPreparation.Always)
+            {
+                <div class="sp-note">Готово всегда: его даёт умение. В лимит не входит.</div>
+            }
+            <div class="sp-foot">
+                <span class="sp-src @(isOwn ? "own" : "")">@SpellTexts.SourceLabel(Spell)</span>
+                @if (isOwn)
+                {
+                    <button class="sp-lnk" @onclick="OnEdit">Изменить</button>
+                }
+                <button class="sp-lnk danger" @onclick="OnForget">Убрать</button>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Spell Spell { get; set; } = default!;
+    [Parameter] public bool IsOpen { get; set; }
+
+    /// <summary>Сколько раз умение накладывает это заклинание без ячейки; null — такого умения нет.</summary>
+    [Parameter] public int? FreeCasts { get; set; }
+
+    [Parameter] public SpellPreparation Preparation { get; set; }
+
+    [Parameter] public EventCallback<bool> OnPrepare { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnForget { get; set; }
+
+    private string TimeClass => Spell.CastingAction switch
+    {
+        ActionKind.BonusAction => "b",
+        ActionKind.Reaction => "r",
+        _ => "",
+    };
+}

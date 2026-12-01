@@ -1,0 +1,270 @@
+@page "/spells"
+@inherits CharacterScreen
+
+<PageTitle>Arcanum</PageTitle>
+
+@if (State.Character is { } character)
+{
+    <CharacterHeader Character="character">
+        @if (character.Spellcasting is not null)
+        {
+            <button class="sp-round" aria-label="Добавить заклинание" @onclick="() => OpenCatalog(null)">+</button>
+        }
+    </CharacterHeader>
+
+    <div class="body scroll">
+        @if (State.SaveError is { } saveError)
+        {
+            <div class="cc-save-error">@saveError</div>
+        }
+
+        @if (character.Spellcasting is not { } casting)
+        {
+            <div class="sp-empty">
+                <div class="sp-empty-art"><span>❖</span></div>
+                <div class="sp-empty-t">Колдовства нет</div>
+                <div class="sp-empty-s">
+                    Класс персонажа заклинаний не даёт. Если заговор или заклинание дали вид или черта,
+                    выберите характеристику, которой оно накладывается.
+                </div>
+                <div class="sp-chips center">
+                    @foreach (var ability in MentalAbilities)
+                    {
+                        <span class="sp-chip" @onclick="() => StartSpellcasting(ability)">@Format.FullName(ability)</span>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            var levels = Levels(casting);
+            int level = levels.Contains(_level) ? _level : levels[0];
+            var spells = SpellsOf(casting, level);
+            var slot = casting.SlotFor(level);
+
+            <div class="panel sp-strip">
+                <div><b>@Format.ShortName(casting.Ability)</b><span>Заклинат.</span></div>
+                <i class="sep"></i>
+                <div><b>@character.SpellSaveDc</b><span>Сл спасбр.</span></div>
+                <i class="sep"></i>
+                <div><b>@Format.Signed(character.SpellAttackBonus ?? 0)</b><span>Атака</span></div>
+                <i class="sep"></i>
+                @if (casting.TracksPrepared)
+                {
+                    <div><b>@casting.PreparedSpellIds.Count/@casting.PreparedLimit</b><span>Подготовлено</span></div>
+                }
+                else
+                {
+                    <div><b>@casting.KnownSpellIds.Count(State.Spells.ContainsKey)</b><span>Заклинаний</span></div>
+                }
+            </div>
+
+            <div class="sp-tabs">
+                @foreach (int tab in levels)
+                {
+                    var own = casting.Slot(tab);
+                    <button class="sp-tab @(tab == level ? "on" : "")" @onclick="() => SelectLevel(tab)">
+                        <div class="sp-hex @(tab == level ? "on" : "")"><div class="sp-hex-in">@tab</div></div>
+                        <span class="cap">@SpellTexts.LevelCaption(tab)</span>
+                        @if (own is not null)
+                        {
+                            <div class="sp-dias sm">
+                                @for (int i = 0; i < own.Max; i++)
+                                {
+                                    <i class="sp-dia @(i < own.Current ? "" : "spent")"></i>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="cnt">@SpellsOf(casting, tab).Count</span>
+                        }
+                    </button>
+                }
+            </div>
+
+            <div class="panel sp-sum">
+                @if (level == 0)
+                {
+                    <span class="panel-label">Заговоры</span>
+                    <span class="sp-slot-n">ячейка не нужна</span>
+                }
+                else if (slot is null)
+                {
+                    <span class="panel-label">Ячеек @level уровня нет</span>
+                }
+                else
+                {
+                    <span class="panel-label">@(slot.Level == level ? $"Ячейки {level} уровня" : $"Ячейкой {slot.Level} уровня")</span>
+                    <div class="sp-dias">
+                        @for (int i = 0; i < slot.Max; i++)
+                        {
+                            <i class="sp-dia @(i < slot.Current ? "" : "spent")"></i>
+                        }
+                    </div>
+                    <span class="sp-slot-n">@slot.Current / @slot.Max</span>
+                }
+            </div>
+
+            @if (character.Concentration.SpellId is Guid concentrationId && State.Spells.TryGetValue(concentrationId, out var held))
+            {
+                <div class="sp-conc"><i></i><span>Концентрация: <b>@SpellTexts.For(held).Name</b></span></div>
+            }
+
+            @if (spells.Count > 0)
+            {
+                <div class="panel sp-list">
+                    @foreach (var spell in spells)
+                    {
+                        <SpellBookRow @key="spell.Id" Spell="spell" IsOpen="_open == spell.Id" FreeCasts="FreeCasts(character, spell)"
+                                      Preparation="PreparationOf(character, spell)" OnPrepare="isPrepared => Prepare(spell, isPrepared)"
+                                      OnToggle="() => _open = _open == spell.Id ? null : spell.Id"
+                                      OnEdit="() => OpenForm(spell)" OnForget="() => Forget(spell)" />
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="sp-none">@(level == 0 ? "Заговоров пока нет." : "На этом уровне заклинаний пока нет.")</div>
+            }
+
+            <div class="sp-add" role="button" @onclick="() => OpenCatalog(level)">
+                <b>+</b>@(level == 0 ? "Добавить заговор" : $"Добавить на {level} уровень")
+            </div>
+        }
+    </div>
+
+    @if (_isCatalogOpen)
+    {
+        <SpellCatalogSheet Character="character" InitialLevel="_sheetLevel" IsCovered="_isFormOpen" OnClose="CloseSheets" OnSay="Say"
+                           OnCreate="level => OpenForm(null, level)" OnEdit="spell => OpenForm(spell)" />
+    }
+    @if (_isFormOpen)
+    {
+        <SpellFormSheet Existing="_editing" InitialLevel="_sheetLevel" OnClose="() => _isFormOpen = false"
+                        OnSaved="OnSpellSaved" OnDeleted="OnSpellDeleted" />
+    }
+    @if (_toast.Text is { } toast)
+    {
+        <div class="cc-toast sp-toast" @onclick="_toast.Close">@toast</div>
+    }
+}
+else
+{
+    <LoadingMessage />
+}
+
+@code {
+    private static readonly AbilityType[] MentalAbilities = [AbilityType.Intelligence, AbilityType.Wisdom, AbilityType.Charisma];
+
+    private readonly ToastTimer _toast;
+    private int _level = 1;
+    private Guid? _open;
+    private bool _isCatalogOpen;
+    private bool _isFormOpen;
+    private int? _sheetLevel;
+    private Spell? _editing;
+
+    public Spells() => _toast = new ToastTimer(StateHasChanged, TimeSpan.FromSeconds(2.8));
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _toast.Dispose();
+    }
+
+    // Вкладки: заговоры, все уровни до старшей ячейки и уровни уже известных заклинаний. До старшей ячейки,
+    // а не только те, где ячейки есть: колдун ячейкой 3 уровня накладывает и заклинания 1-го.
+    private List<int> Levels(Spellcasting casting)
+    {
+        var levels = new SortedSet<int> { 0 };
+        int highestSlot = casting.SlotLevels.Select(s => s.Level).DefaultIfEmpty(0).Max();
+        for (int level = 1; level <= highestSlot; level++) levels.Add(level);
+        foreach (var id in casting.KnownSpellIds)
+        {
+            if (State.Spells.TryGetValue(id, out var spell)) levels.Add(spell.Level);
+        }
+        return [.. levels];
+    }
+
+    private List<Spell> SpellsOf(Spellcasting casting, int level) =>
+        casting.KnownSpellIds
+            .Select(id => State.Spells.GetValueOrDefault(id))
+            .OfType<Spell>()
+            .Where(spell => spell.Level == level)
+            // Порядок не должен зависеть от настроек браузера: латинские названия, затем русские.
+            .OrderBy(spell => SpellTexts.For(spell).Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private static int? FreeCasts(Character character, Spell spell) =>
+        character.Resources.FirstOrDefault(r => r.FreeSpellId == spell.Id)?.Current;
+
+    // Отметки нужны только тому, у кого задан лимит подготовленных, и только заклинаниям 1 уровня и выше.
+    private static SpellPreparation PreparationOf(Character character, Spell spell) =>
+        spell.IsCantrip || character.Spellcasting is not { TracksPrepared: true } ? SpellPreparation.NotTracked
+        : character.IsAlwaysPrepared(spell.Id) ? SpellPreparation.Always
+        : character.IsPrepared(spell) ? SpellPreparation.Prepared
+        : SpellPreparation.NotPrepared;
+
+    private void Prepare(Spell spell, bool isPrepared)
+    {
+        if (State.TryApply(c => c.SetPrepared(spell, isPrepared)) is { } error) Say(error);
+    }
+
+    private void SelectLevel(int level)
+    {
+        _level = level;
+        _open = null;
+    }
+
+    private void StartSpellcasting(AbilityType ability)
+    {
+        if (State.TryApply(c => c.StartSpellcasting(ability)) is { } error) Say(error);
+        else _level = 0;
+    }
+
+    private void Forget(Spell spell)
+    {
+        var error = State.ForgetSpell(spell.Id);
+        if (error is null) _open = null;
+        Say(error ?? $"«{SpellTexts.For(spell).Name}» убрано");
+    }
+
+    private void OpenCatalog(int? level)
+    {
+        _sheetLevel = level;
+        _isCatalogOpen = true;
+    }
+
+    private void OpenForm(Spell? spell, int? level = null)
+    {
+        _editing = spell;
+        _sheetLevel = level ?? _sheetLevel;
+        _isFormOpen = true;
+    }
+
+    private void CloseSheets()
+    {
+        _isCatalogOpen = false;
+        _isFormOpen = false;
+    }
+
+    private void OnSpellSaved(Spell spell)
+    {
+        bool isNew = _editing is null;
+        // Новое заклинание заводят, чтобы им пользоваться, поэтому оно сразу попадает к персонажу.
+        var error = isNew ? State.LearnSpell(spell) : null;
+        CloseSheets();
+        if (error is null) SelectLevel(spell.Level);
+        Say(error ?? (isNew ? $"«{spell.Name}» создано и добавлено" : $"«{spell.Name}» изменено"));
+    }
+
+    private void OnSpellDeleted(Spell spell)
+    {
+        CloseSheets();
+        _open = null;
+        Say($"«{spell.Name}» удалено");
+    }
+
+    private void Say(string text) => _toast.Show(text);
+}

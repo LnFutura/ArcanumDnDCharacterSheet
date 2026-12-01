@@ -1,0 +1,291 @@
+@* Нижний лист со своим заклинанием: создание и правка. *@
+@inject CharacterState State
+
+<div class="sp-scrim" @onclick="OnClose"></div>
+<div class="sp-sheet">
+    <div class="sp-handle"></div>
+    <div class="sp-sheet-hdr">
+        <span class="sp-x"></span>
+        <span class="sp-sheet-t">@(Existing is null ? "Своё заклинание" : "Правка заклинания")</span>
+        <button class="sp-x" aria-label="Закрыть" @onclick="OnClose">✕</button>
+    </div>
+
+    <div class="sp-sheet-body">
+        <div class="sp-form">
+            <div class="sp-field">
+                <span class="lab">Название</span>
+                <input class="sp-input" value="@_name" maxlength="80" placeholder="Например, Ледяной шип" @oninput="e => _name = Text(e)" />
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Уровень</span>
+                <div class="sp-lvl-pick">
+                    @for (int i = 0; i <= 9; i++)
+                    {
+                        int level = i;
+                        <button class="@(_level == level ? "on" : "")" title="@SpellTexts.LevelCaption(level)" @onclick="() => _level = level">@(level == 0 ? "З" : level.ToString())</button>
+                    }
+                </div>
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Школа</span>
+                <div class="sp-chips">
+                    @foreach (var school in SpellTexts.Schools)
+                    {
+                        <span class="sp-chip @(_school == school.Key ? "on" : "")" @onclick="() => _school = _school == school.Key ? string.Empty : school.Key">@school.Name</span>
+                    }
+                </div>
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Время накладывания</span>
+                <div class="sp-chips">
+                    @foreach (var option in WithCurrent(Times, _time))
+                    {
+                        <span class="sp-chip @(_time == option.Value ? "on" : "")" @onclick="() => _time = option.Value">@option.Label</span>
+                    }
+                </div>
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Дистанция</span>
+                <div class="sp-chips">
+                    @foreach (var option in WithCurrent(Ranges, _range))
+                    {
+                        <span class="sp-chip @(_range == option.Value ? "on" : "")" @onclick="() => _range = option.Value">@option.Label</span>
+                    }
+                </div>
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Компоненты</span>
+                <div class="sp-comp">
+                    <button class="@(_verbal ? "on" : "")" title="Вербальный" @onclick="() => _verbal = !_verbal">В</button>
+                    <button class="@(_somatic ? "on" : "")" title="Соматический" @onclick="() => _somatic = !_somatic">С</button>
+                    <button class="@(_material ? "on" : "")" title="Материальный" @onclick="() => _material = !_material">М</button>
+                </div>
+                @if (_material)
+                {
+                    <input class="sp-input" value="@_materialText" maxlength="120" placeholder="Какой материал, необязательно" @oninput="e => _materialText = Text(e)" />
+                }
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Длительность</span>
+                <div class="sp-chips">
+                    @foreach (var option in WithCurrent(Durations, _duration))
+                    {
+                        <span class="sp-chip @(_duration == option.Value ? "on" : "")" @onclick="() => _duration = option.Value">@option.Label</span>
+                    }
+                </div>
+            </div>
+
+            <div class="sp-toggle-row" @onclick="() => _concentration = !_concentration">
+                <span class="sp-switch @(_concentration ? "on" : "")"></span>Требует концентрации
+            </div>
+            <div class="sp-toggle-row" @onclick="() => _ritual = !_ritual">
+                <span class="sp-switch @(_ritual ? "on" : "")"></span>Можно наложить ритуалом
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Описание</span>
+                <textarea class="sp-input ta" maxlength="4000" placeholder="Что делает заклинание"
+                          value="@_description" @oninput="e => _description = Text(e)"></textarea>
+            </div>
+
+            <div class="panel sp-bonus">
+                <div class="panel-label">Пока заклинание действует</div>
+                <div class="sp-bonus-row">
+                    <span class="lbl">К классу брони</span>
+                    <button class="sp-step" @onclick="() => _armorBonus = Math.Max(0, _armorBonus - 1)">−</button>
+                    <span class="sp-val">@Format.Signed(_armorBonus)</span>
+                    <button class="sp-step" @onclick="() => _armorBonus = Math.Min(MaxArmorBonus, _armorBonus + 1)">+</button>
+                </div>
+                <div class="sp-bonus-row">
+                    <span class="lbl">К броскам атаки</span>
+                    <div class="sp-die-pick">
+                        <button class="@(_attackDie is null ? "on" : "")" @onclick="() => _attackDie = null">нет</button>
+                        @foreach (var die in Dice)
+                        {
+                            <button class="@(_attackDie == die ? "on" : "")" @onclick="() => _attackDie = die">@Format.Dice(die)</button>
+                        }
+                    </div>
+                </div>
+                <div class="sp-bonus-row">
+                    <span class="lbl">К спасброскам</span>
+                    <div class="sp-die-pick">
+                        <button class="@(_saveDie is null ? "on" : "")" @onclick="() => _saveDie = null">нет</button>
+                        @foreach (var die in Dice)
+                        {
+                            <button class="@(_saveDie == die ? "on" : "")" @onclick="() => _saveDie = die">@Format.Dice(die)</button>
+                        }
+                    </div>
+                </div>
+                <div class="sp-note">Эти прибавки экран «Бой» учитывает сам, пока заклинание активно.</div>
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="sp-warn">@_error</div>
+            }
+        </div>
+    </div>
+
+    <div class="sp-sheet-foot">
+        @if (Existing is not null)
+        {
+            <button class="sp-btn ghost @(_isDeleteArmed ? "danger" : "")" @onclick="Delete">@(_isDeleteArmed ? "Точно удалить?" : "Удалить")</button>
+        }
+        <button class="sp-btn wide" @onclick="Save">Сохранить</button>
+    </div>
+</div>
+
+@code {
+    private const int MaxArmorBonus = 5;
+    private const string LimitPrefix = "up to ";
+
+    // Значения записываются английским текстом, как в справочнике: по нему домен понимает,
+    // какое действие тратится и сколько длится эффект. Игрок видит русские подписи.
+    private static readonly (string Value, string Label)[] Times =
+    [
+        ("Action", "Действие"), ("Bonus Action", "Бонус"), ("Reaction", "Реакция"),
+        ("1 minute", "1 мин"), ("10 minutes", "10 мин"), ("1 hour", "1 ч"),
+    ];
+
+    private static readonly (string Value, string Label)[] Ranges =
+    [
+        ("Self", "На себя"), ("Touch", "Касание"), ("5 feet", "5 фт"), ("10 feet", "10 фт"), ("30 feet", "30 фт"),
+        ("60 feet", "60 фт"), ("90 feet", "90 фт"), ("120 feet", "120 фт"), ("150 feet", "150 фт"), ("300 feet", "300 фт"),
+    ];
+
+    private static readonly (string Value, string Label)[] Durations =
+    [
+        ("Instantaneous", "Мгновенно"), ("1 round", "1 раунд"), ("1 minute", "1 мин"), ("10 minutes", "10 мин"),
+        ("1 hour", "1 ч"), ("8 hours", "8 ч"), ("24 hours", "24 ч"), ("Until dispelled", "Пока не рассеют"),
+    ];
+
+    private static readonly string[] Dice = ["d4", "d6", "d8"];
+
+    private Guid _id = Guid.NewGuid();
+    private string _name = "";
+    private int _level = 1;
+    private string _school = "";
+    private string _time = "Action";
+    private string _range = "60 feet";
+    private bool _verbal = true;
+    private bool _somatic = true;
+    private bool _material;
+    private string _materialText = "";
+    private string _duration = "Instantaneous";
+    private bool _concentration;
+    private bool _ritual;
+    private string _description = "";
+    private int _armorBonus;
+    private string? _attackDie;
+    private string? _saveDie;
+
+    private string? _error;
+    private bool _isSaving;
+    private bool _isDeleteArmed;
+
+    /// <summary>Заклинание, которое правят; null — создаётся новое.</summary>
+    [Parameter] public Spell? Existing { get; set; }
+
+    [Parameter] public int? InitialLevel { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<Spell> OnSaved { get; set; }
+    [Parameter] public EventCallback<Spell> OnDeleted { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Existing is not { } spell)
+        {
+            _level = InitialLevel ?? 1;
+            return;
+        }
+
+        var (letters, material) = SpellTexts.Components(spell);
+        _id = spell.Id;
+        _name = spell.Name;
+        _level = spell.Level;
+        _school = SpellTexts.Schools.FirstOrDefault(s => s.Key.Equals(spell.School.Trim(), StringComparison.OrdinalIgnoreCase)).Key ?? "";
+        _time = spell.CastingTime;
+        _range = spell.Range;
+        _verbal = letters.Contains('В');
+        _somatic = letters.Contains('С');
+        _material = letters.Contains('М');
+        _materialText = material ?? "";
+        _duration = spell.Duration.StartsWith(LimitPrefix, StringComparison.OrdinalIgnoreCase) ? spell.Duration[LimitPrefix.Length..] : spell.Duration;
+        _concentration = spell.RequiresConcentration;
+        _ritual = spell.IsRitual;
+        _description = spell.Description;
+        _armorBonus = spell.ArmorClassBonus;
+        _attackDie = spell.AttackDie;
+        _saveDie = spell.SaveDie;
+    }
+
+    // Значение, которого нет среди готовых, остаётся отдельным вариантом: правка не должна молча его менять.
+    private static IEnumerable<(string Value, string Label)> WithCurrent((string Value, string Label)[] options, string current) =>
+        string.IsNullOrWhiteSpace(current) || options.Any(option => option.Value == current) ? options : options.Append((current, current));
+
+    private Spell Build()
+    {
+        var letters = new List<string>();
+        if (_verbal) letters.Add("V");
+        if (_somatic) letters.Add("S");
+        if (_material) letters.Add("M");
+        string components = string.Join(", ", letters);
+        if (_material && !string.IsNullOrWhiteSpace(_materialText)) components += $" ({_materialText.Trim()})";
+
+        // У заклинаний с концентрацией справочник пишет срок как предел: «up to 1 minute».
+        bool isTimed = _duration.Length > 0 && char.IsAsciiDigit(_duration[0]);
+
+        return new Spell
+        {
+            Id = _id,
+            Name = _name.Trim(),
+            Level = _level,
+            School = _school,
+            CastingTime = _time,
+            Range = _range,
+            Components = components,
+            Duration = _concentration && isTimed ? LimitPrefix + _duration : _duration,
+            RequiresConcentration = _concentration,
+            IsRitual = _ritual,
+            Description = _description.Trim(),
+            Source = SpellSource.Custom,
+            ArmorClassBonus = _armorBonus,
+            AttackDie = _attackDie,
+            SaveDie = _saveDie,
+        };
+    }
+
+    private async Task Save()
+    {
+        if (_isSaving) return;
+
+        var spell = Build();
+        _isSaving = true;
+        _error = await State.SaveSpellAsync(spell);
+        _isSaving = false;
+        if (_error is null) await OnSaved.InvokeAsync(spell);
+    }
+
+    // Удаление необратимо, поэтому срабатывает только со второго нажатия.
+    private async Task Delete()
+    {
+        if (Existing is null) return;
+        if (!_isDeleteArmed)
+        {
+            _isDeleteArmed = true;
+            return;
+        }
+
+        _error = await State.DeleteSpellAsync(Existing.Id);
+        _isDeleteArmed = false;
+        if (_error is null) await OnDeleted.InvokeAsync(Existing);
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value as string ?? "";
+}

@@ -1,0 +1,192 @@
+@* Нижний лист со справочником: поиск заклинания и добавление его персонажу. *@
+@implements IDisposable
+@inject CharacterState State
+
+<div class="sp-scrim @(IsCovered ? "covered" : "")" @onclick="OnClose"></div>
+<div class="sp-sheet @(IsCovered ? "covered" : "")">
+    <div class="sp-handle"></div>
+    <div class="sp-sheet-hdr">
+        <span class="sp-x"></span>
+        <span class="sp-sheet-t">Справочник</span>
+        <button class="sp-x" aria-label="Закрыть" @onclick="OnClose">✕</button>
+    </div>
+
+    <div class="sp-sheet-top">
+        <div class="sp-search">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.6" />
+                <path d="M10.5 10.5 14 14" stroke-linecap="round" />
+            </svg>
+            <input placeholder="Название, например Fire" value="@_search" maxlength="60" @oninput="OnSearchInput" />
+            @if (_results.Count > 0)
+            {
+                <span class="cnt">@_results.Count</span>
+            }
+        </div>
+        <div class="sp-levels">
+            <span class="sp-chip @(_level is null ? "on" : "")" @onclick="() => SetLevel(null)">Все</span>
+            @for (int i = 0; i <= MaxSpellLevel; i++)
+            {
+                int level = i;
+                <span class="sp-chip @(_level == level ? "on" : "")" @onclick="() => SetLevel(level)">@(level == 0 ? "Заг." : level.ToString())</span>
+            }
+        </div>
+    </div>
+
+    <div class="sp-sheet-body">
+        @if (_error is not null)
+        {
+            <div class="sp-none">@_error</div>
+        }
+        else if (!HasCondition)
+        {
+            <div class="sp-none">Введите название или выберите уровень. Названия в справочнике английские.</div>
+        }
+        else if (_isLoading && _results.Count == 0)
+        {
+            <div class="sp-none">Поиск…</div>
+        }
+        else if (_results.Count == 0)
+        {
+            <div class="sp-none">Ничего не найдено. Можно завести своё заклинание.</div>
+        }
+        else
+        {
+            <div class="sp-res">
+                @{ int? group = null; }
+                @foreach (var spell in _results)
+                {
+                    bool isKnown = Known.Contains(spell.Id);
+                    bool isOpen = _open == spell.Id;
+                    @if (_level is null && group != spell.Level)
+                    {
+                        group = spell.Level;
+                        <div class="sp-res-group">@(spell.Level == 0 ? "Заговоры" : $"{spell.Level} уровень")</div>
+                    }
+                    <div class="sp-res-row @(isKnown ? "in" : "")" @key="spell.Id">
+                        <div class="sp-txt" @onclick="() => _open = isOpen ? null : spell.Id">
+                            <div class="sp-res-name">
+                                <span>@SpellTexts.For(spell).Name</span>
+                                <SpellTags Spell="spell" />
+                            </div>
+                            <div class="sp-sub">@SpellTexts.School(spell) · @SpellTexts.Time(spell) · @SpellTexts.Range(spell)</div>
+                        </div>
+                        <button class="sp-add-btn @(isKnown ? "in" : "")" aria-label="@(isKnown ? "Убрать" : "Добавить")"
+                                @onclick="() => Toggle(spell, isKnown)">@(isKnown ? "✓" : "+")</button>
+                    </div>
+                    @if (isOpen)
+                    {
+                        <div class="sp-res-more">
+                            <SpellDetails Spell="spell" />
+                            @if (spell.Source == SpellSource.Custom)
+                            {
+                                <div class="sp-foot">
+                                    <span class="sp-src own">@SpellTexts.SourceLabel(spell)</span>
+                                    <button class="sp-lnk" @onclick="() => OnEdit.InvokeAsync(spell)">Изменить</button>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+    </div>
+
+    <div class="sp-sheet-foot">
+        <button class="sp-btn ghost wide" @onclick="() => OnCreate.InvokeAsync(_level)">Своё заклинание</button>
+    </div>
+</div>
+
+@code {
+    private const int MaxSpellLevel = 9;
+    private static readonly TimeSpan TypingPause = TimeSpan.FromMilliseconds(300);
+
+    private string _search = "";
+    private int? _level;
+    private List<Spell> _results = [];
+    private string? _error;
+    private bool _isLoading;
+    private Guid? _open;
+    private CancellationTokenSource? _pending;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+
+    /// <summary>Уровень, с которого лист открыт: «Добавить на 2 уровень» сразу показывает второй.</summary>
+    [Parameter] public int? InitialLevel { get; set; }
+
+    /// <summary>
+    /// Поверх открыта форма своего заклинания. Лист прячется, но не убирается: после отмены
+    /// игрок возвращается к тому же поиску.
+    /// </summary>
+    [Parameter] public bool IsCovered { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<string> OnSay { get; set; }
+    [Parameter] public EventCallback<int?> OnCreate { get; set; }
+    [Parameter] public EventCallback<Spell> OnEdit { get; set; }
+
+    private bool HasCondition => _level is not null || !string.IsNullOrWhiteSpace(_search);
+
+    private List<Guid> Known => Character.Spellcasting?.KnownSpellIds ?? [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        _level = InitialLevel;
+        await SearchAsync(TimeSpan.Zero);
+    }
+
+    private Task OnSearchInput(ChangeEventArgs e)
+    {
+        _search = e.Value as string ?? "";
+        return SearchAsync(TypingPause);
+    }
+
+    private Task SetLevel(int? level)
+    {
+        _level = level;
+        return SearchAsync(TimeSpan.Zero);
+    }
+
+    // Запрос уходит, когда игрок перестал печатать. Ответ на устаревший запрос отбрасывается:
+    // он мог прийти позже ответа на новый и подменил бы результаты.
+    private async Task SearchAsync(TimeSpan pause)
+    {
+        _pending?.Cancel();
+        var request = _pending = new CancellationTokenSource();
+        _open = null;
+
+        if (!HasCondition)
+        {
+            _results = [];
+            _error = null;
+            _isLoading = false;
+            return;
+        }
+
+        _isLoading = true;
+        try
+        {
+            await Task.Delay(pause, request.Token);
+        }
+        catch (TaskCanceledException)
+        {
+            return;
+        }
+
+        var (spells, error) = await State.FindSpellsAsync(_search, _level);
+        if (request.IsCancellationRequested) return;
+
+        _results = spells;
+        _error = error;
+        _isLoading = false;
+    }
+
+    private async Task Toggle(Spell spell, bool isKnown)
+    {
+        string name = SpellTexts.For(spell).Name;
+        var error = isKnown ? State.ForgetSpell(spell.Id) : State.LearnSpell(spell);
+        await OnSay.InvokeAsync(error ?? (isKnown ? $"«{name}» убрано" : $"«{name}» добавлено"));
+    }
+
+    public void Dispose() => _pending?.Cancel();
+}

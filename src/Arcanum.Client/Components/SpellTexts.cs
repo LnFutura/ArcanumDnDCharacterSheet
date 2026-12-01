@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Arcanum.Domain;
 
 namespace Arcanum.Client.Components;
@@ -63,4 +64,132 @@ public static class SpellTexts
         var level = spell.IsCantrip ? "заговор" : $"{spell.Level} ур";
         return string.IsNullOrWhiteSpace(spell.Range) ? level : $"{level} · {Format.SpellRange(spell.Range)}";
     }
+
+    // --- Поля карточки по-русски. Справочник хранит их английским текстом, по нему же их читает домен. ---
+
+    private static readonly (string Key, string Name)[] SchoolNames =
+    [
+        ("Abjuration", "Ограждение"), ("Conjuration", "Вызов"), ("Divination", "Прорицание"), ("Enchantment", "Очарование"),
+        ("Evocation", "Воплощение"), ("Illusion", "Иллюзия"), ("Necromancy", "Некромантия"), ("Transmutation", "Преобразование"),
+    ];
+
+    private static readonly string[] ScalingHeadings = ["Using a Higher-Level Spell Slot.", "Cantrip Upgrade."];
+
+    private static readonly Regex SpanPattern = new(@"^(\d+)\s*(round|minute|hour|day)s?$", RegexOptions.IgnoreCase);
+
+    /// <summary>Школы магии: ключ, как в справочнике, и русское название.</summary>
+    public static IReadOnlyList<(string Key, string Name)> Schools => SchoolNames;
+
+    public static bool IsTranslated(Spell spell) => Translated.ContainsKey(spell.Id);
+
+    public static string School(Spell spell)
+    {
+        string key = spell.School.Trim();
+        var known = SchoolNames.FirstOrDefault(school => school.Key.Equals(key, StringComparison.OrdinalIgnoreCase));
+        return known.Name ?? key;
+    }
+
+    public static string LevelCaption(int level) => level == 0 ? "Заговоры" : $"{level} ур";
+
+    /// <summary>Время накладывания коротко: Действие, Бонус, Реакция, 10 мин.</summary>
+    public static string Time(Spell spell) => spell.CastingAction switch
+    {
+        ActionKind.Action => "Действие",
+        ActionKind.BonusAction => "Бонус",
+        ActionKind.Reaction => "Реакция",
+        _ => Span(spell.CastingTime.Trim()) ?? spell.CastingTime.Trim(),
+    };
+
+    /// <summary>Условие реакции или бонусного действия, английским текстом справочника; null — условия нет.</summary>
+    public static string? TimeCondition(Spell spell)
+    {
+        int comma = spell.CastingTime.IndexOf(',');
+        return spell.CastingAction is not null && comma >= 0 ? spell.CastingTime[(comma + 1)..].Trim() : null;
+    }
+
+    public static string Range(Spell spell) =>
+        string.IsNullOrWhiteSpace(spell.Range) ? "—" : Capitalize(Format.SpellRange(spell.Range));
+
+    /// <summary>Компоненты русскими буквами и материал отдельно: его описание в справочнике английское.</summary>
+    public static (string Letters, string? Material) Components(Spell spell)
+    {
+        string text = spell.Components.Trim();
+        int open = text.IndexOf('(');
+        var letters = (open >= 0 ? text[..open] : text)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(letter => letter.ToUpperInvariant() switch { "V" => "В", "S" => "С", "M" => "М", _ => letter });
+        string? material = open >= 0 ? text[(open + 1)..].TrimEnd(')', ' ') : null;
+
+        string joined = string.Join(", ", letters);
+        return (joined == "" ? "—" : joined, string.IsNullOrWhiteSpace(material) ? null : material);
+    }
+
+    public static string Duration(Spell spell)
+    {
+        string text = spell.Duration.Trim();
+
+        // Концентрация в справочнике записана и отдельным признаком, и иногда словом в самой длительности.
+        if (text.StartsWith("Concentration", StringComparison.OrdinalIgnoreCase))
+        {
+            text = text["Concentration".Length..].TrimStart(',', ' ');
+        }
+        bool isLimit = text.StartsWith("up to ", StringComparison.OrdinalIgnoreCase);
+        if (isLimit) text = text[6..].Trim();
+
+        string length = text.ToLowerInvariant() switch
+        {
+            "" => "—",
+            "instantaneous" => "мгновенно",
+            "until dispelled" => "пока не рассеют",
+            "until dispelled or triggered" => "пока не рассеют или не сработает",
+            "special" => "особая",
+            _ => Span(text) ?? text,
+        };
+        if (isLimit) length = "до " + length;
+
+        return spell.RequiresConcentration ? $"Концентрация, {length}" : Capitalize(length);
+    }
+
+    /// <summary>
+    /// Текст заклинания и отдельно абзац об усилении ячейкой или уровнем: в справочнике он идёт
+    /// последним абзацем описания. У переведённых заклинаний усиление уже внутри русского текста.
+    /// </summary>
+    public static (string Text, string? Scaling) Description(Spell spell)
+    {
+        if (For(spell).Description is { } translated) return (translated, null);
+
+        foreach (var heading in ScalingHeadings)
+        {
+            int start = spell.Description.IndexOf(heading, StringComparison.Ordinal);
+            if (start >= 0)
+            {
+                return (spell.Description[..start].TrimEnd(), spell.Description[(start + heading.Length)..].Trim());
+            }
+        }
+        return (spell.Description.Trim(), null);
+    }
+
+    /// <summary>Откуда карточка и на каком языке её текст.</summary>
+    public static string SourceLabel(Spell spell) =>
+        spell.Source == SpellSource.Custom ? "Своё"
+        : IsTranslated(spell) ? $"SRD 5.2 · {spell.Name}"
+        : "SRD 5.2 · EN";
+
+    private static string? Span(string text)
+    {
+        var match = SpanPattern.Match(text);
+        if (!match.Success) return null;
+
+        int count = int.Parse(match.Groups[1].Value);
+        string unit = match.Groups[2].Value.ToLowerInvariant() switch
+        {
+            "round" => Format.Plural(count, "раунд", "раунда", "раундов"),
+            "minute" => "мин",
+            "hour" => "ч",
+            _ => Format.Plural(count, "день", "дня", "дней"),
+        };
+        return $"{count} {unit}";
+    }
+
+    private static string Capitalize(string text) => text.Length == 0 ? text : char.ToUpper(text[0]) + text[1..];
 }

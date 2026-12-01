@@ -19,6 +19,18 @@ public static class Format
         _ => throw new ArgumentOutOfRangeException(nameof(ability), ability, null),
     };
 
+    /// <summary>Латинское сокращение, как в книгах правил: им подписаны медальоны и группы навыков на «Статах».</summary>
+    public static string Code(AbilityType ability) => ability switch
+    {
+        AbilityType.Strength => "STR",
+        AbilityType.Dexterity => "DEX",
+        AbilityType.Constitution => "CON",
+        AbilityType.Intelligence => "INT",
+        AbilityType.Wisdom => "WIS",
+        AbilityType.Charisma => "CHA",
+        _ => throw new ArgumentOutOfRangeException(nameof(ability), ability, null),
+    };
+
     public static string FullName(AbilityType ability) => ability switch
     {
         AbilityType.Strength => "Сила",
@@ -156,7 +168,8 @@ public static class Format
         };
     }
 
-    private static string Plural(int number, string one, string few, string many)
+    /// <summary>Форма слова при числе: 1 раунд, 2 раунда, 5 раундов.</summary>
+    public static string Plural(int number, string one, string few, string many)
     {
         int lastTwo = number % 100, last = number % 10;
         if (lastTwo is >= 11 and <= 14) return many;
@@ -171,13 +184,25 @@ public static class Format
     /// <summary>Кости в русской записи: 1d8 становится 1к8.</summary>
     public static string Dice(string dice) => dice.Replace('d', 'к');
 
-    public static string SpellRange(string range) => range switch
+    public static string SpellRange(string range)
     {
-        "Touch" => "касание",
-        "Self" => "на себя",
-        _ when range.EndsWith(" feet", StringComparison.OrdinalIgnoreCase) => range[..^5] + " фт",
-        _ => range,
-    };
+        // В нескольких записях справочника к дистанции прилип хвост «Component: V, S».
+        int tail = range.IndexOf(" Component", StringComparison.OrdinalIgnoreCase);
+        string text = (tail >= 0 ? range[..tail] : range).Trim();
+
+        return text.ToLowerInvariant() switch
+        {
+            "touch" => "касание",
+            "self" => "на себя",
+            "sight" => "в пределах видимости",
+            "unlimited" => "без ограничений",
+            "special" => "особая",
+            "1 mile" => "1 миля",
+            _ when text.EndsWith(" feet", StringComparison.OrdinalIgnoreCase) => text[..^5] + " фт",
+            _ when text.EndsWith(" miles", StringComparison.OrdinalIgnoreCase) => text[..^6] + " миль",
+            _ => text,
+        };
+    }
 
     /// <summary>Название под значком: длинное сокращается, в подпись влезает примерно девять букв.</summary>
     public static string ShortLabel(string name) => name.Length <= 9 ? name : name[..7] + ".";

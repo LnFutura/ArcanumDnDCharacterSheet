@@ -1,0 +1,51 @@
+@* Подробности заклинания: свойства и текст. Текст выводится как текст: его пишет справочник или игрок. *@
+@{
+    var (letters, material) = SpellTexts.Components(Spell);
+    var (text, scaling) = SpellTexts.Description(Spell);
+    string? condition = SpellTexts.TimeCondition(Spell);
+    bool isEnglish = Spell.Source == SpellSource.Srd && !SpellTexts.IsTranslated(Spell);
+}
+
+<div class="sp-props">
+    <div class="sp-prop">
+        <div class="k">Время</div>
+        <div class="v">
+            @SpellTexts.Time(Spell)
+            @if (condition is not null)
+            {
+                <small> @condition</small>
+            }
+        </div>
+    </div>
+    <div class="sp-prop">
+        <div class="k">Дистанция</div>
+        <div class="v">@SpellTexts.Range(Spell)</div>
+    </div>
+    <div class="sp-prop">
+        <div class="k">Компоненты</div>
+        <div class="v">
+            @letters
+            @if (material is not null)
+            {
+                <small> @material</small>
+            }
+        </div>
+    </div>
+    <div class="sp-prop">
+        <div class="k">Длительность</div>
+        <div class="v">@SpellTexts.Duration(Spell)</div>
+    </div>
+</div>
+
+@if (text != "")
+{
+    <div class="sp-desc @(isEnglish ? "en" : "")">@text</div>
+}
+@if (scaling is not null)
+{
+    <div class="sp-upcast"><b>@(Spell.IsCantrip ? "С уровнем" : $"Выше {Spell.Level} ур")</b>@scaling</div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Spell Spell { get; set; } = default!;
+}

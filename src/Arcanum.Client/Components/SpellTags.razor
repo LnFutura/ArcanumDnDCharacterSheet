@@ -1,0 +1,17 @@
+@* Отметки у названия заклинания: концентрация, ритуал, своё. *@
+@if (Spell.RequiresConcentration)
+{
+    <span class="sp-tag" title="Концентрация">К</span>
+}
+@if (Spell.IsRitual)
+{
+    <span class="sp-tag rit" title="Ритуал">Р</span>
+}
+@if (Spell.Source == SpellSource.Custom)
+{
+    <span class="sp-tag own">своё</span>
+}
+
+@code {
+    [Parameter, EditorRequired] public Spell Spell { get; set; } = default!;
+}
