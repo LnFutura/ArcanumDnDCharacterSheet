@@ -35,10 +35,10 @@ public class ValidationTests
     }
 
     [Fact]
-    public void NegativeGold_IsInvalid()
+    public void NegativeCoins_AreInvalid()
     {
         var character = TestCharacters.Paladin();
-        character.Gold = -1;
+        character.Coins.Silver = -1;
         Assert.NotEmpty(character.Validate());
     }
 
@@ -58,8 +58,8 @@ public class ValidationTests
         character.Lineage = "Красный дракон";
         character.SkillProficiencies = [Skill.Athletics, Skill.Intimidation];
         character.Languages = ["Общий", "Драконий"];
-        character.Equipment = ["Набор священника"];
-        character.Gold = 9;
+        character.Items = [new() { Name = "Набор священника", Weight = 29 }];
+        character.Coins.Gold = 9;
         Assert.Empty(character.Validate());
     }
 

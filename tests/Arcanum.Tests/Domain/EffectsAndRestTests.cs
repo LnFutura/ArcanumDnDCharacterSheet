@@ -329,7 +329,7 @@ public class EffectsAndRestTests
     {
         var aldric = DemoCharacters.Aldric();
         aldric.AttacksPerAction = 0;
-        aldric.ArmorParts.Add(new() { Name = " ", Value = 1 });
+        aldric.Armor.Add(new() { Name = " ", Kind = ArmorKind.Bonus, ArmorClass = 1 });
         aldric.Weapons.Add(new() { Name = "" });
         aldric.ActiveEffects.Add(new() { Name = "" });
         aldric.SpecialActions.Add(new() { Name = "Без запаса", ResourceId = Guid.NewGuid(), Cost = -1 });
@@ -338,8 +338,7 @@ public class EffectsAndRestTests
         var errors = aldric.Validate();
 
         Assert.Contains(errors, e => e.Contains("Атак за действие"));
-        Assert.Contains(errors, e => e.Contains("класса брони"));
-        Assert.Contains(errors, e => e.Contains("У оружия"));
+        Assert.Contains(errors, e => e.Contains("У каждого предмета"));
         Assert.Contains(errors, e => e.Contains("У эффекта"));
         Assert.Contains(errors, e => e.Contains("стоимость"));
         Assert.Contains(errors, e => e.Contains("ссылается на ресурс"));

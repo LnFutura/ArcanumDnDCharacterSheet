@@ -106,4 +106,51 @@ public class CharacterRepositoryTests : IDisposable
             Assert.Equal([1, 2], loaded.Spellcasting!.SlotLevels.Select(s => s.Level));
         }
     }
+
+    [Fact]
+    public async Task Gear_SurvivesSaveAndLoadInOrder()
+    {
+        var aldric = DemoCharacters.Aldric();
+        aldric.SetUnarmoredDefense(AbilityType.Wisdom);
+        aldric.Unequip(aldric.Weapons[1].Id);
+        aldric.SaveCarried(new ArmorPiece { Name = "Кольцо защиты", Kind = ArmorKind.Bonus, ArmorClass = 1, RequiresAttunement = true });
+        aldric.Attune(aldric.Armor[2].Id);
+        aldric.SetCoins(2, 17, 8, 40);
+        Assert.Empty(aldric.Validate());
+
+        using (var _ = TakeContext(out var repository))
+        {
+            await repository.SaveAsync(aldric);
+        }
+
+        using (var _ = TakeContext(out var repository))
+        {
+            var loaded = await repository.GetByIdAsync(aldric.Id);
+
+            Assert.Equal(AbilityType.Wisdom, loaded!.UnarmoredDefenseAbility);
+            Assert.Equal(19, loaded.ArmorClass);
+            Assert.Equal(
+                aldric.Armor.Select(a => (a.Id, a.Name, a.Kind, a.ArmorClass, a.Dexterity, a.HasStealthDisadvantage, a.Weight, a.IsEquipped, a.RequiresAttunement, a.IsAttuned)),
+                loaded.Armor.Select(a => (a.Id, a.Name, a.Kind, a.ArmorClass, a.Dexterity, a.HasStealthDisadvantage, a.Weight, a.IsEquipped, a.RequiresAttunement, a.IsAttuned)));
+            Assert.Equal(
+                aldric.Items.Select(i => (i.Id, i.Name, i.Category, i.Quantity, i.Weight, i.IsEquipped, i.Description)),
+                loaded.Items.Select(i => (i.Id, i.Name, i.Category, i.Quantity, i.Weight, i.IsEquipped, i.Description)));
+            Assert.Equal(
+                aldric.Weapons.Select(w => (w.Id, w.Quantity, w.Weight, w.IsEquipped)),
+                loaded.Weapons.Select(w => (w.Id, w.Quantity, w.Weight, w.IsEquipped)));
+            Assert.Equal((2, 17, 8, 40), (loaded.Coins.Platinum, loaded.Coins.Gold, loaded.Coins.Silver, loaded.Coins.Copper));
+            Assert.Equal(aldric.CarriedWeight, loaded.CarriedWeight);
+            Assert.Equal(1, loaded.AttunedCount);
+
+            // Убранная вещь исчезает и из базы, остальные остаются в прежнем порядке.
+            loaded.RemoveCarried(loaded.Items[1].Id);
+            await repository.SaveAsync(loaded);
+        }
+
+        using (var _ = TakeContext(out var repository))
+        {
+            var loaded = await repository.GetByIdAsync(aldric.Id);
+            Assert.Equal(aldric.Items.Where((_, index) => index != 1).Select(i => i.Name), loaded!.Items.Select(i => i.Name));
+        }
+    }
 }

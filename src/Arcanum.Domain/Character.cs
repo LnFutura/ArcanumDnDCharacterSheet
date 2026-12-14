@@ -57,8 +57,21 @@ public partial class Character
     public List<Resource> Resources { get; set; } = [];
     public List<Feature> Features { get; set; } = [];
     public List<Defense> Defenses { get; set; } = [];
-    public List<ArmorPart> ArmorParts { get; set; } = [];
     public List<Weapon> Weapons { get; set; } = [];
+
+    /// <summary>Доспехи, щиты и предметы с прибавкой к классу брони. В расчёт идут только надетые.</summary>
+    public List<ArmorPiece> Armor { get; set; } = [];
+
+    /// <summary>Вещи, которые в расчётах не участвуют: зелья, припасы, книги.</summary>
+    public List<Item> Items { get; set; } = [];
+
+    public Coins Coins { get; set; } = new();
+
+    /// <summary>
+    /// Вторая характеристика защиты без доспехов: Телосложение у варвара, Мудрость у монаха.
+    /// null — без доспеха действует обычное правило 10 + Ловкость.
+    /// </summary>
+    public AbilityType? UnarmoredDefenseAbility { get; set; }
     public List<SpecialAction> SpecialActions { get; set; } = [];
     public List<ActiveEffect> ActiveEffects { get; set; } = [];
 
@@ -73,12 +86,6 @@ public partial class Character
 
     /// <summary>Виды оружия, с которыми персонаж применяет свойство мастерства.</summary>
     public List<string> WeaponMasteries { get; set; } = [];
-
-    /// <summary>Вещи, кроме оружия и доспехов: те лежат в Weapons и ArmorParts и участвуют в расчётах.</summary>
-    public List<string> Equipment { get; set; } = [];
-
-    /// <summary>Золотые монеты.</summary>
-    public int Gold { get; set; }
 
     // --- Производные значения: не хранятся, считаются из базы ---
 
@@ -98,9 +105,8 @@ public partial class Character
 
     public int PassivePerception => 10 + SkillBonus(Skill.Perception);
 
-    /// <summary>Класс брони без эффектов. Без слагаемых действует правило для бездоспешного: 10 + Ловкость.</summary>
-    public int BaseArmorClass =>
-        ArmorParts.Count > 0 ? ArmorParts.Sum(p => p.Value) : 10 + Abilities.Dexterity.Modifier;
+    /// <summary>Класс брони без эффектов: сумма слагаемых из ArmorClassParts.</summary>
+    public int BaseArmorClass => ArmorClassParts().Sum(part => part.Value);
 
     public int ArmorClass => BaseArmorClass + ActiveEffects.Sum(e => e.ArmorClassBonus);
 
@@ -567,7 +573,8 @@ public partial class Character
         copy.Name = Name + " (копия)";
         copy.UpdatedAt = updatedAt;
 
-        foreach (var part in copy.ArmorParts) part.Id = Guid.NewGuid();
+        foreach (var piece in copy.Armor) piece.Id = Guid.NewGuid();
+        foreach (var item in copy.Items) item.Id = Guid.NewGuid();
         foreach (var feature in copy.Features) feature.Id = Guid.NewGuid();
         foreach (var weapon in copy.Weapons) weapon.Id = Guid.NewGuid();
 
@@ -637,13 +644,18 @@ public partial class Character
             errors.Add("Навык не может быть отмечен дважды.");
         if (SkillExpertise.Except(SkillProficiencies).Any())
             errors.Add("Компетентность возможна только в навыке, которым персонаж владеет.");
-        if (Gold < 0) errors.Add("Золота не может быть меньше нуля.");
-        if (ToolProficiencies.Concat(Languages).Concat(WeaponMasteries).Concat(Equipment).Any(string.IsNullOrWhiteSpace))
-            errors.Add("В списках инструментов, языков, мастерства оружия и снаряжения не должно быть пустых строк.");
+        if (!Coins.IsValid) errors.Add(CoinsOutOfRange);
+        if (ToolProficiencies.Concat(Languages).Concat(WeaponMasteries).Any(string.IsNullOrWhiteSpace))
+            errors.Add("В списках инструментов, языков и мастерства оружия не должно быть пустых строк.");
 
         if (AttacksPerAction < 1) errors.Add("Атак за действие должно быть не меньше одной.");
-        if (ArmorParts.Any(p => string.IsNullOrWhiteSpace(p.Name))) errors.Add("У слагаемого класса брони должно быть название.");
-        if (Weapons.Any(w => string.IsNullOrWhiteSpace(w.Name))) errors.Add("У оружия должно быть название.");
+        if (CarriedItems().Any(item => string.IsNullOrWhiteSpace(item.Name))) errors.Add("У каждого предмета должно быть название.");
+        if (CarriedItems().Any(item => item.Quantity is < 1 or > MaxItemQuantity)) errors.Add($"Количество предмета должно быть от 1 до {MaxItemQuantity}.");
+        if (CarriedItems().Any(item => item.Weight is < 0 or > MaxItemWeight)) errors.Add($"Вес предмета должен быть от 0 до {MaxItemWeight} фунтов.");
+        if (Armor.Any(piece => piece.ArmorClass is < 0 or > MaxArmorValue)) errors.Add($"Класс брони доспеха должен быть от 0 до {MaxArmorValue}.");
+        if (Armor.Count(piece => piece.IsEquipped && piece.Kind == ArmorKind.Body) > 1) errors.Add("Надеть можно только один доспех.");
+        if (Armor.Count(piece => piece.IsEquipped && piece.Kind == ArmorKind.Shield) > 1) errors.Add("В руке может быть только один щит.");
+        if (AttunedCount > MaxAttunedItems) errors.Add($"Настроиться можно не больше чем на {MaxAttunedItems} предмета.");
         if (ActiveEffects.Any(e => string.IsNullOrWhiteSpace(e.Name))) errors.Add("У эффекта должно быть название.");
 
         foreach (var action in SpecialActions)

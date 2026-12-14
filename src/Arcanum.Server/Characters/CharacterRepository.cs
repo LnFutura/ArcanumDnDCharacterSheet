@@ -27,8 +27,9 @@ public class CharacterRepository(AppDbContext db)
         character.Resources = InSavedOrder(character.Resources);
         character.Features = InSavedOrder(character.Features);
         character.Defenses = InSavedOrder(character.Defenses);
-        character.ArmorParts = InSavedOrder(character.ArmorParts);
         character.Weapons = InSavedOrder(character.Weapons);
+        character.Armor = InSavedOrder(character.Armor);
+        character.Items = InSavedOrder(character.Items);
         character.SpecialActions = InSavedOrder(character.SpecialActions);
         character.ActiveEffects = InSavedOrder(character.ActiveEffects);
         character.Spellcasting?.SlotLevels.Sort((a, b) => a.Level.CompareTo(b.Level));
@@ -52,8 +53,9 @@ public class CharacterRepository(AppDbContext db)
         RememberOrder(character.Resources);
         RememberOrder(character.Features);
         RememberOrder(character.Defenses);
-        RememberOrder(character.ArmorParts);
         RememberOrder(character.Weapons);
+        RememberOrder(character.Armor);
+        RememberOrder(character.Items);
         RememberOrder(character.SpecialActions);
         RememberOrder(character.ActiveEffects);
         await db.SaveChangesAsync();

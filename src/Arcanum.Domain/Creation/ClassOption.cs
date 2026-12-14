@@ -17,13 +17,30 @@ public enum MartialTraining
 /// <summary>Оружие в стартовом наборе. Label — как оно названо в описании набора, если не просто именем.</summary>
 public sealed record KitWeapon(string WeaponId, int Count = 1, string? Label = null);
 
+/// <summary>
+/// Вещь из стартового набора. Label — как она названа в описании набора, если не просто именем:
+/// «20 стрел» в рюкзаке становятся стрелами в количестве 20.
+/// </summary>
+public sealed record KitItem(string Name, ItemCategory Category, double Weight = 0, int Quantity = 1, string? Label = null)
+{
+    /// <summary>Символы и фокусировки носят на себе, остальное лежит в рюкзаке.</summary>
+    public Item ToItem() => new()
+    {
+        Name = Name,
+        Category = Category,
+        Weight = Weight,
+        Quantity = Quantity,
+        IsEquipped = Category == ItemCategory.Trinket,
+    };
+}
+
 /// <summary>Стартовый набор класса или предыстории. Оружие и доспех отдельно от прочих вещей: по ним считаются атаки и КБ.</summary>
 public sealed record StartingKit
 {
     public string? ArmorId { get; init; }
     public bool HasShield { get; init; }
     public KitWeapon[] Weapons { get; init; } = [];
-    public string[] Items { get; init; } = [];
+    public KitItem[] Items { get; init; } = [];
     public int Gold { get; init; }
 
     /// <summary>Состав набора одной строкой, как в книге правил.</summary>
@@ -33,7 +50,7 @@ public sealed record StartingKit
         if (ArmorId is not null) parts.Add(CreationCatalog.Armor(ArmorId).Name);
         if (HasShield) parts.Add("Щит");
         parts.AddRange(Weapons.Select(w => w.Label ?? CreationCatalog.Weapon(w.WeaponId).Name));
-        parts.AddRange(Items);
+        parts.AddRange(Items.Select(item => item.Label ?? item.Name));
         if (Gold > 0) parts.Add($"{Gold} зм");
         return string.Join(", ", parts);
     }

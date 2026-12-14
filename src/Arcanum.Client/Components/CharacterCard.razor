@@ -305,8 +305,7 @@
 
     private string ArmorClassInfo()
     {
-        var parts = Character.ArmorParts.Select(p => $"{p.Name} {p.Value}").ToList();
-        if (parts.Count == 0) parts.Add($"10 + Ловкость {Format.Signed(Character.Abilities.Dexterity.Modifier)}");
+        var parts = Character.ArmorClassParts().Select(p => $"{p.Name} {p.Value}").ToList();
         parts.AddRange(Character.ActiveEffects.Where(e => e.ArmorClassBonus != 0).Select(e => $"{EffectName(e)} {e.ArmorClassBonus}"));
         return $"КБ {Character.ArmorClass} = {string.Join(" + ", parts)}";
     }

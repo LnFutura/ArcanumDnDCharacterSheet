@@ -54,19 +54,19 @@ public class CharacterEndpointsTests : IDisposable
     {
         var aldric = Aldric();
         aldric.Background = "Солдат";
-        aldric.Gold = 9;
+        aldric.Coins.Gold = 9;
         aldric.SkillProficiencies = [Skill.Athletics, Skill.Intimidation];
         aldric.Languages = ["Общий", "Драконий"];
-        aldric.Equipment = ["Набор священника"];
+        aldric.Items = [new() { Name = "Набор священника", Weight = 29 }];
 
         await Put(aldric);
 
         var loaded = await _client.GetFromJsonAsync<Character>($"/api/characters/{aldric.Id}", ApiFactory.Json);
         Assert.Equal("Солдат", loaded!.Background);
-        Assert.Equal(9, loaded.Gold);
+        Assert.Equal(9, loaded.Coins.Gold);
         Assert.Equal([Skill.Athletics, Skill.Intimidation], loaded.SkillProficiencies);
         Assert.Equal(["Общий", "Драконий"], loaded.Languages);
-        Assert.Equal(["Набор священника"], loaded.Equipment);
+        Assert.Equal(["Набор священника"], loaded.Items.Select(i => i.Name));
 
         // Клиент получает навыки названиями, а не номерами.
         var json = await _client.GetStringAsync($"/api/characters/{aldric.Id}");

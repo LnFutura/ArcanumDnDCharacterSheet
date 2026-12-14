@@ -1,3 +1,5 @@
+using Arcanum.Domain.Creation;
+
 namespace Arcanum.Domain;
 
 /// <summary>Демо-персонажи для первого запуска и разработки, из макета экрана выбора.</summary>
@@ -55,11 +57,19 @@ public static class DemoCharacters
                 Charisma = new() { Score = 16, IsSaveProficient = true },
             },
             HitPoints = new() { Current = 47, Max = 58, Temp = 5 },
-            ArmorParts =
+            Armor = [Armor("chain-mail"), Armor(CreationCatalog.ShieldId)],
+            Items =
             [
-                new() { Name = "Кольчуга", Value = 16 },
-                new() { Name = "Щит", Value = 2 },
+                new() { Name = "Священный символ", Category = ItemCategory.Trinket, Weight = 1, IsEquipped = true, Description = "Амулет ордена. Фокусировка для заклинаний паладина." },
+                new() { Name = "Зелье лечения", Category = ItemCategory.Potion, Weight = 0.5, Quantity = 2, Description = "Действием выпить или дать другому: восстанавливает 2к4 + 2 хита." },
+                new() { Name = "Рационы", Category = ItemCategory.Supplies, Weight = 2, Quantity = 6, Description = "Сухой паёк на один день." },
+                new() { Name = "Факел", Category = ItemCategory.Supplies, Weight = 1, Quantity = 4, Description = "Горит час: яркий свет на 20 фт и тусклый ещё на 20 фт." },
+                new() { Name = "Набор путешественника", Category = ItemCategory.Gear, Weight = 55, Description = "Рюкзак, спальник, трутница, бурдюк, верёвка и прочее для дороги." },
+                new() { Name = "Верёвка пеньковая, 50 фт", Category = ItemCategory.Gear, Weight = 5 },
+                new() { Name = "Письмо настоятеля", Category = ItemCategory.Papers, Description = "Рекомендация к бургомистру Валлаки." },
+                new() { Name = "Набор для починки доспехов", Category = ItemCategory.Tools, Weight = 2 },
             ],
+            Coins = new() { Gold = 17, Silver = 8 },
             Spellcasting = new()
             {
                 Ability = AbilityType.Charisma,
@@ -81,12 +91,13 @@ public static class DemoCharacters
             [
                 new()
                 {
-                    Name = "Длинный меч", DamageDice = "1d8", DamageType = DamageType.Slashing, Range = "5 фт",
+                    Name = "Длинный меч", DamageDice = "1d8", DamageType = DamageType.Slashing, Range = "5 фт", Weight = 3,
                     Description = "Мастерство «Ослабление»: при попадании цель совершает следующий бросок атаки с помехой до начала вашего следующего хода.",
                 },
                 new()
                 {
                     Name = "Метательное копьё", DamageDice = "1d6", DamageType = DamageType.Piercing, IsMelee = false, Range = "30/120 фт",
+                    Quantity = 6, Weight = 2,
                     Description = "Метательное оружие. Мастерство «Замедление»: при попадании и нанесении урона скорость цели уменьшается на 10 фт до начала вашего следующего хода.",
                 },
             ],
@@ -136,6 +147,13 @@ public static class DemoCharacters
         Campaign = "Тени Барового",
         Abilities = Scores(8, 14, 14, 18, 12, 10, AbilityType.Intelligence, AbilityType.Wisdom),
         HitPoints = new() { Current = 40, Max = 44 },
+        Items =
+        [
+            new() { Name = "Магическая фокусировка (кристалл)", Category = ItemCategory.Trinket, Weight = 1, IsEquipped = true },
+            new() { Name = "Книга заклинаний", Category = ItemCategory.Papers, Weight = 3 },
+            new() { Name = "Набор учёного", Category = ItemCategory.Gear, Weight = 22 },
+        ],
+        Coins = new() { Gold = 42 },
         Spellcasting = new()
         {
             Ability = AbilityType.Intelligence,
@@ -151,7 +169,7 @@ public static class DemoCharacters
         },
         Weapons =
         [
-            new() { Name = "Кинжал", Ability = AbilityType.Dexterity, DamageDice = "1d4", DamageType = DamageType.Piercing, Range = "5 фт", Description = "Фехтовальное лёгкое оружие." },
+            new() { Name = "Кинжал", Ability = AbilityType.Dexterity, DamageDice = "1d4", DamageType = DamageType.Piercing, Range = "5 фт", Weight = 1, Description = "Фехтовальное лёгкое оружие." },
         ],
     };
 
@@ -168,11 +186,8 @@ public static class DemoCharacters
         SkillProficiencies = [Skill.Perception],
         Abilities = Scores(8, 14, 14, 12, 10, 18, AbilityType.Wisdom, AbilityType.Charisma),
         HitPoints = new() { Current = 31, Max = 38 },
-        ArmorParts =
-        [
-            new() { Name = "Кожаный доспех", Value = 11 },
-            new() { Name = "Ловкость", Value = 2 },
-        ],
+        Armor = [Armor("leather")],
+        Coins = new() { Gold = 9, Copper = 30 },
         Spellcasting = new()
         {
             Ability = AbilityType.Charisma,
@@ -183,7 +198,7 @@ public static class DemoCharacters
         },
         Weapons =
         [
-            new() { Name = "Кинжал", Ability = AbilityType.Dexterity, DamageDice = "1d4", DamageType = DamageType.Piercing, Range = "5 фт", Description = "Фехтовальное лёгкое оружие." },
+            new() { Name = "Кинжал", Ability = AbilityType.Dexterity, DamageDice = "1d4", DamageType = DamageType.Piercing, Range = "5 фт", Weight = 1, Description = "Фехтовальное лёгкое оружие." },
         ],
     };
 
@@ -203,11 +218,9 @@ public static class DemoCharacters
             Campaign = "Ваншот «Логово гоблинов»",
             Abilities = Scores(17, 13, 16, 8, 12, 10, AbilityType.Strength, AbilityType.Constitution),
             HitPoints = new() { Current = 0, Max = 45 },
-            ArmorParts =
-            [
-                new() { Name = "Нагрудник", Value = 14 },
-                new() { Name = "Ловкость", Value = 1 },
-            ],
+            UnarmoredDefenseAbility = AbilityType.Constitution,
+            Armor = [Armor("breastplate")],
+            Coins = new() { Gold = 3 },
             Resources = [rage],
             SpecialActions =
             [
@@ -219,8 +232,8 @@ public static class DemoCharacters
             ],
             Weapons =
             [
-                new() { Name = "Секира", DamageDice = "1d12", DamageType = DamageType.Slashing, Range = "5 фт", Description = "Двуручное тяжёлое оружие." },
-                new() { Name = "Ручной топор", DamageDice = "1d6", DamageType = DamageType.Slashing, IsMelee = false, Range = "20/60 фт", Description = "Лёгкое метательное оружие." },
+                new() { Name = "Секира", DamageDice = "1d12", DamageType = DamageType.Slashing, Range = "5 фт", Weight = 7, Description = "Двуручное тяжёлое оружие." },
+                new() { Name = "Ручной топор", DamageDice = "1d6", DamageType = DamageType.Slashing, IsMelee = false, Range = "20/60 фт", Quantity = 2, Weight = 2, Description = "Лёгкое метательное оружие." },
             ],
         };
     }
@@ -238,21 +251,25 @@ public static class DemoCharacters
         SkillProficiencies = [Skill.Perception],
         Abilities = Scores(8, 17, 12, 13, 12, 14, AbilityType.Dexterity, AbilityType.Intelligence),
         HitPoints = new() { Current = 21, Max = 21 },
-        ArmorParts =
+        Armor = [Armor("leather")],
+        Items =
         [
-            new() { Name = "Кожаный доспех", Value = 11 },
-            new() { Name = "Ловкость", Value = 3 },
+            new() { Name = "Воровские инструменты", Category = ItemCategory.Tools, Weight = 1 },
+            new() { Name = "Стрелы", Category = ItemCategory.Supplies, Weight = 0.05, Quantity = 20 },
         ],
+        Coins = new() { Gold = 25 },
         Weapons =
         [
-            new() { Name = "Рапира", Ability = AbilityType.Dexterity, DamageDice = "1d8", DamageType = DamageType.Piercing, Range = "5 фт", Description = "Фехтовальное оружие." },
-            new() { Name = "Короткий лук", Ability = AbilityType.Dexterity, DamageDice = "1d6", DamageType = DamageType.Piercing, IsMelee = false, Range = "80/320 фт", Description = "Дальнобойное двуручное оружие." },
+            new() { Name = "Рапира", Ability = AbilityType.Dexterity, DamageDice = "1d8", DamageType = DamageType.Piercing, Range = "5 фт", Weight = 2, Description = "Фехтовальное оружие." },
+            new() { Name = "Короткий лук", Ability = AbilityType.Dexterity, DamageDice = "1d6", DamageType = DamageType.Piercing, IsMelee = false, Range = "80/320 фт", Weight = 2, Description = "Дальнобойное двуручное оружие." },
         ],
         Features =
         [
             new() { Name = "Скрытая атака", Description = "Раз в ход дополнительно 2к6 урона, если у атаки есть преимущество или рядом с целью союзник." },
         ],
     };
+
+    private static ArmorPiece Armor(string id) => CreationCatalog.Armor(id).ToPiece();
 
     private static Abilities Scores(int strength, int dexterity, int constitution, int intelligence, int wisdom, int charisma, params AbilityType[] saves)
     {

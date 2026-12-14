@@ -37,7 +37,9 @@ public class SelectScreenRulesTests
         Assert.Empty(aldric.Weapons.Select(w => w.Id).Intersect(copy.Weapons.Select(w => w.Id)));
         Assert.Empty(aldric.SpecialActions.Select(a => a.Id).Intersect(copy.SpecialActions.Select(a => a.Id)));
         Assert.Empty(aldric.Features.Select(f => f.Id).Intersect(copy.Features.Select(f => f.Id)));
-        Assert.Empty(aldric.ArmorParts.Select(p => p.Id).Intersect(copy.ArmorParts.Select(p => p.Id)));
+        Assert.Empty(aldric.Armor.Select(p => p.Id).Intersect(copy.Armor.Select(p => p.Id)));
+        Assert.Empty(aldric.Items.Select(i => i.Id).Intersect(copy.Items.Select(i => i.Id)));
+        Assert.Equal(aldric.Items.Select(i => (i.Name, i.Quantity)), copy.Items.Select(i => (i.Name, i.Quantity)));
 
         copy.HitPoints.Current = 1;
         copy.Resources[0].Current = 0;

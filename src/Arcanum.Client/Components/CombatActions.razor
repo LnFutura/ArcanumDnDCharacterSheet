@@ -38,7 +38,7 @@
 
         @if (kind == ActionKind.Action)
         {
-            @foreach (var weapon in Character.Weapons)
+            @foreach (var weapon in Character.WieldedWeapons())
             {
                 <WeaponRow @key="weapon.Id" Character="Character" Weapon="weapon"
                            IsOpen="_open == weapon.Id.ToString()" OnToggle="() => Toggle(weapon.Id.ToString())" OnDone="CloseRow" />
@@ -50,7 +50,7 @@
             }
         }
 
-        @if (kind == ActionKind.Reaction && Character.Weapons.FirstOrDefault(w => w.IsMelee) is { } melee)
+        @if (kind == ActionKind.Reaction && Character.WieldedWeapons().FirstOrDefault(w => w.IsMelee) is { } melee)
         {
             <WeaponRow Character="Character" Weapon="melee" Kind="ActionKind.Reaction"
                        IsOpen="_open == OpportunityAttack" OnToggle="() => Toggle(OpportunityAttack)" OnDone="CloseRow" />

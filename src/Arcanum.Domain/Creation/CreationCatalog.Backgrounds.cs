@@ -5,9 +5,6 @@ namespace Arcanum.Domain.Creation;
 
 public static partial class CreationCatalog
 {
-    private const string CalligraphersSupplies = "Каллиграфические принадлежности";
-    private const string TravelersClothes = "Дорожная одежда";
-
     /// <summary>Черты происхождения SRD 5.2.1.</summary>
     public static IReadOnlyList<TraitOption> OriginFeats { get; } =
     [
@@ -33,8 +30,8 @@ public static partial class CreationCatalog
             Abilities = [Intelligence, Wisdom, Charisma],
             Feat = "Посвящённый в магию (жрец)",
             Skills = [Insight, Religion],
-            Tool = CalligraphersSupplies,
-            Kit = new() { Items = [CalligraphersSupplies, "Книга (молитвы)", HolySymbol, "Пергамент (10 листов)", "Мантия"], Gold = 8 },
+            Tool = CalligraphersSupplies.Name,
+            Kit = new() { Items = [CalligraphersSupplies, Book("молитвы"), HolySymbol, Parchment(10), Robe], Gold = 8 },
         },
         new()
         {
@@ -42,11 +39,11 @@ public static partial class CreationCatalog
             Abilities = [Dexterity, Constitution, Intelligence],
             Feat = "Бдительный",
             Skills = [SleightOfHand, Stealth],
-            Tool = ThievesTools,
+            Tool = ThievesTools.Name,
             Kit = new()
             {
                 Weapons = [new("dagger", 2, "2 кинжала")],
-                Items = [ThievesTools, "Ломик", "2 кошеля", TravelersClothes], Gold = 16,
+                Items = [ThievesTools, Crowbar, Pouches, TravelersClothes], Gold = 16,
             },
         },
         new()
@@ -55,11 +52,11 @@ public static partial class CreationCatalog
             Abilities = [Constitution, Intelligence, Wisdom],
             Feat = "Посвящённый в магию (волшебник)",
             Skills = [Arcana, History],
-            Tool = CalligraphersSupplies,
+            Tool = CalligraphersSupplies.Name,
             Kit = new()
             {
                 Weapons = [new("quarterstaff")],
-                Items = [CalligraphersSupplies, "Книга (история)", "Пергамент (8 листов)", "Мантия"], Gold = 8,
+                Items = [CalligraphersSupplies, Book("история"), Parchment(8), Robe], Gold = 8,
             },
         },
         new()
@@ -72,7 +69,7 @@ public static partial class CreationCatalog
             Kit = new()
             {
                 Weapons = [new("spear"), new("shortbow")],
-                Items = [Arrows, "Игровой набор", "Набор лекаря", Quiver, TravelersClothes], Gold = 14,
+                Items = [Arrows, GamingSet, HealersKit, Quiver, TravelersClothes], Gold = 14,
             },
         },
     ];

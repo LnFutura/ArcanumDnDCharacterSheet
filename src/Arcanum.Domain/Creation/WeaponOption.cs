@@ -39,6 +39,7 @@ public sealed record WeaponOption(
     string DamageDice,
     DamageType DamageType,
     WeaponMastery Mastery,
+    double Weight,
     WeaponProperty Properties = WeaponProperty.None,
     string? VersatileDice = null,
     int Range = 0,
@@ -75,7 +76,7 @@ public sealed record WeaponOption(
     }
 
     /// <summary>Свойства словами. Мастерство описывается, только если персонаж им владеет: иначе оно не действует.</summary>
-    public string Describe(bool hasMastery, int count = 1)
+    public string Describe(bool hasMastery)
     {
         var sentences = new List<string>();
 
@@ -85,7 +86,6 @@ public sealed record WeaponOption(
             string list = string.Join(", ", properties);
             sentences.Add(char.ToUpper(list[0]) + list[1..] + ".");
         }
-        if (count > 1) sentences.Add($"В запасе: {count}.");
         if (hasMastery) sentences.Add($"Мастерство «{Mastery.Title()}»: {Mastery.Description()}");
 
         return string.Join(" ", sentences);
@@ -100,7 +100,9 @@ public sealed record WeaponOption(
         DamageType = DamageType,
         IsMelee = !IsRanged,
         Range = RangeText,
-        Description = Describe(hasMastery, count),
+        Quantity = count,
+        Weight = Weight,
+        Description = Describe(hasMastery),
     };
 
     private List<string> PropertyNames()

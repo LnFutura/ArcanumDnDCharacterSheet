@@ -127,9 +127,16 @@ public class CharacterDraft
     {
         get
         {
-            if (Class is null) return null;
-            var parts = ArmorParts();
-            return parts.Count > 0 ? parts.Sum(p => p.Value) : 10 + (Modifier(AbilityType.Dexterity) ?? 0);
+            if (Class is not { } cls) return null;
+
+            // Считает сам Character, чтобы число в мастере не разошлось с листом.
+            // Невыбранная характеристика остаётся со значением по умолчанию и в класс брони ничего не добавляет.
+            var preview = new Character { Armor = KitArmor(), UnarmoredDefenseAbility = cls.UnarmoredDefense };
+            foreach (var ability in AllAbilities)
+            {
+                if (Score(ability) is int score) preview.Abilities.Get(ability).Score = score;
+            }
+            return preview.BaseArmorClass;
         }
     }
 
@@ -513,14 +520,15 @@ public class CharacterDraft
             UpdatedAt = now,
             Abilities = abilities,
             HitPoints = new() { Current = hitPoints, Max = hitPoints },
-            ArmorParts = ArmorParts(),
+            Armor = KitArmor(),
+            UnarmoredDefenseAbility = cls.UnarmoredDefense,
             Weapons = KitWeapons(kits, cls, abilities),
             SkillProficiencies = [.. Skills],
             ToolProficiencies = [.. cls.Tools.Append(background.Tool).Where(tool => !string.IsNullOrWhiteSpace(tool)).Distinct()],
             Languages = [CreationCatalog.CommonLanguage, .. Languages],
             WeaponMasteries = [.. WeaponMasteries.Select(id => CreationCatalog.Weapon(id).Name)],
-            Equipment = [.. kits.SelectMany(kit => kit.Items)],
-            Gold = Gold,
+            Items = [.. kits.SelectMany(kit => kit.Items).Select(item => item.ToItem())],
+            Coins = new() { Gold = Gold },
         };
 
         if (cls.SpellcastingAbility is AbilityType spellcastingAbility)
@@ -566,53 +574,15 @@ public class CharacterDraft
             .ToList();
     }
 
-    /// <summary>
-    /// Слагаемые класса брони. Пустой список — у персонажа нет ни доспеха, ни особой защиты,
-    /// и Character сам считает 10 + Ловкость.
-    /// </summary>
-    private List<ArmorPart> ArmorParts()
+    /// <summary>Доспех и щит из набора класса; предыстории доспехов не дают.</summary>
+    private List<ArmorPiece> KitArmor()
     {
-        var parts = new List<ArmorPart>();
-        if (Class is not { } cls) return parts;
+        var armor = new List<ArmorPiece>();
+        if (Kit is not { } kit) return armor;
 
-        int dexterity = Modifier(AbilityType.Dexterity) ?? 0;
-        var kit = Kit;
-        bool hasShield = kit?.HasShield == true;
-
-        if (kit?.ArmorId is string armorId)
-        {
-            var armor = CreationCatalog.Armor(armorId);
-            parts.Add(new() { Name = armor.Name, Value = armor.ArmorClass });
-            AddModifier(parts, AbilityType.Dexterity, armor.DexterityBonus(dexterity));
-        }
-        else if (cls.UnarmoredDefense is AbilityType second)
-        {
-            parts.Add(new() { Name = "Защита без доспехов", Value = 10 });
-            AddModifier(parts, AbilityType.Dexterity, dexterity);
-            AddModifier(parts, second, Modifier(second) ?? 0);
-        }
-        else if (hasShield)
-        {
-            parts.Add(new() { Name = "Без доспехов", Value = 10 });
-            AddModifier(parts, AbilityType.Dexterity, dexterity);
-        }
-
-        if (hasShield) parts.Add(new() { Name = "Щит", Value = CreationCatalog.ShieldBonus });
-        return parts;
-    }
-
-    private static void AddModifier(List<ArmorPart> parts, AbilityType ability, int value)
-    {
-        if (value == 0) return;
-
-        string name = ability switch
-        {
-            AbilityType.Dexterity => "Ловкость",
-            AbilityType.Constitution => "Телосложение",
-            AbilityType.Wisdom => "Мудрость",
-            _ => ability.ToString(),
-        };
-        parts.Add(new() { Name = name, Value = value });
+        if (kit.ArmorId is string armorId) armor.Add(CreationCatalog.Armor(armorId).ToPiece());
+        if (kit.HasShield) armor.Add(CreationCatalog.Armor(CreationCatalog.ShieldId).ToPiece());
+        return armor;
     }
 
     private void AssignByPriority(ClassOption cls)

@@ -5,17 +5,6 @@ namespace Arcanum.Domain.Creation;
 
 public static partial class CreationCatalog
 {
-    private const string ExplorersPack = "Набор путешественника";
-    private const string DungeoneersPack = "Набор исследователя подземелий";
-    private const string PriestsPack = "Набор священника";
-    private const string ScholarsPack = "Набор учёного";
-    private const string HolySymbol = "Священный символ";
-    private const string Arrows = "20 стрел";
-    private const string Quiver = "Колчан";
-    private const string ThievesTools = "Воровские инструменты";
-    private const string HerbalismKit = "Набор травника";
-    private const string MonkTool = "Инструменты ремесленника или музыкальный инструмент на выбор";
-
     /// <summary>Двенадцать классов SRD 5.2.1: основные черты, стартовое снаряжение и числа 1 уровня.</summary>
     public static IReadOnlyList<ClassOption> Classes { get; } =
     [
@@ -45,7 +34,7 @@ public static partial class CreationCatalog
                 new()
                 {
                     ArmorId = "leather", Weapons = [new("dagger", 2, "2 кинжала")],
-                    Items = ["Музыкальный инструмент на выбор", "Набор артиста"], Gold = 19,
+                    Items = [MusicalInstrument, EntertainersPack], Gold = 19,
                 },
             ],
             GoldInsteadOfKit = 90,
@@ -70,7 +59,7 @@ public static partial class CreationCatalog
             PrimaryAbilities = [Wisdom], SavingThrows = [Intelligence, Wisdom],
             SkillCount = 2, SkillOptions = [Arcana, AnimalHandling, Insight, Medicine, Nature, Perception, Religion, Survival],
             RecommendedScores = [8, 12, 14, 13, 15, 10],
-            Tools = [HerbalismKit],
+            Tools = [HerbalismKit.Name],
             Kits =
             [
                 new()
@@ -116,7 +105,7 @@ public static partial class CreationCatalog
             RecommendedScores = [12, 15, 13, 10, 14, 8],
             MartialTraining = MartialTraining.Light,
             UnarmoredDefense = Wisdom,
-            Tools = [MonkTool],
+            Tools = [MonkTool.Name],
             Kits =
             [
                 new() { Weapons = [new("spear"), new("dagger", 5, "5 кинжалов")], Items = [MonkTool, ExplorersPack], Gold = 11 },
@@ -155,7 +144,7 @@ public static partial class CreationCatalog
                 {
                     ArmorId = "studded-leather",
                     Weapons = [new("scimitar"), new("shortsword"), new("longbow")],
-                    Items = [Arrows, Quiver, "Друидическая фокусировка (веточка омелы)", ExplorersPack], Gold = 7,
+                    Items = [Arrows, Quiver, DruidicFocus, ExplorersPack], Gold = 7,
                 },
             ],
             GoldInsteadOfKit = 150,
@@ -169,14 +158,14 @@ public static partial class CreationCatalog
             SkillOptions = [Acrobatics, Athletics, Deception, Insight, Intimidation, Investigation, Perception, Persuasion, SleightOfHand, Stealth],
             RecommendedScores = [12, 15, 13, 14, 10, 8],
             MartialTraining = MartialTraining.FinesseOrLight, WeaponMasteryCount = 2,
-            Tools = [ThievesTools],
+            Tools = [ThievesTools.Name],
             Kits =
             [
                 new()
                 {
                     ArmorId = "leather",
                     Weapons = [new("dagger", 2, "2 кинжала"), new("shortsword"), new("shortbow")],
-                    Items = [Arrows, Quiver, ThievesTools, "Набор взломщика"], Gold = 8,
+                    Items = [Arrows, Quiver, ThievesTools, BurglarsPack], Gold = 8,
                 },
             ],
             GoldInsteadOfKit = 100,
@@ -192,7 +181,7 @@ public static partial class CreationCatalog
                 new()
                 {
                     Weapons = [new("spear"), new("dagger", 2, "2 кинжала")],
-                    Items = ["Магическая фокусировка (кристалл)", DungeoneersPack], Gold = 28,
+                    Items = [ArcaneCrystal, DungeoneersPack], Gold = 28,
                 },
             ],
             GoldInsteadOfKit = 50,
@@ -210,7 +199,7 @@ public static partial class CreationCatalog
                 {
                     ArmorId = "leather",
                     Weapons = [new("sickle"), new("dagger", 2, "2 кинжала")],
-                    Items = ["Магическая фокусировка (сфера)", "Книга (оккультные знания)", ScholarsPack], Gold = 15,
+                    Items = [ArcaneOrb, Book("оккультные знания"), ScholarsPack], Gold = 15,
                 },
             ],
             GoldInsteadOfKit = 100,
@@ -227,7 +216,7 @@ public static partial class CreationCatalog
                 new()
                 {
                     Weapons = [new("dagger", 2, "2 кинжала"), new("quarterstaff", Label: "Магическая фокусировка (боевой посох)")],
-                    Items = ["Мантия", "Книга заклинаний", ScholarsPack], Gold = 5,
+                    Items = [Robe, Spellbook, ScholarsPack], Gold = 5,
                 },
             ],
             GoldInsteadOfKit = 55,

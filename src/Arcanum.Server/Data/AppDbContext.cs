@@ -48,7 +48,6 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             character.PrimitiveCollection(c => c.ToolProficiencies);
             character.PrimitiveCollection(c => c.Languages);
             character.PrimitiveCollection(c => c.WeaponMasteries);
-            character.PrimitiveCollection(c => c.Equipment);
 
             // Части, которые есть у персонажа ровно по одной, — столбцы таблицы Characters.
             character.OwnsOne(c => c.Abilities, abilities =>
@@ -64,6 +63,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             character.OwnsOne(c => c.DeathSaves);
             character.OwnsOne(c => c.Concentration);
             character.OwnsOne(c => c.Turn);
+            character.OwnsOne(c => c.Coins);
 
             // Колдовство есть не у всех; его ячейки — отдельная таблица, уровень уникален у персонажа.
             character.OwnsOne(c => c.Spellcasting, spellcasting =>
@@ -101,13 +101,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 defenses.HasKey("CharacterId", nameof(Defense.DamageType));
                 defenses.Property<int>(PositionColumn);
             });
-            character.OwnsMany(c => c.ArmorParts, parts =>
-            {
-                parts.ToTable("ArmorParts");
-                parts.WithOwner().HasForeignKey("CharacterId");
-                parts.HasKey(p => p.Id);
-                parts.Property<int>(PositionColumn);
-            });
+
+            // Оружие, доспехи и прочие вещи — три таблицы с общими столбцами из CarriedItem:
+            // у каждого вида свои поля, а общий предок в базе не нужен.
             character.OwnsMany(c => c.Weapons, weapons =>
             {
                 weapons.ToTable("Weapons");
@@ -115,6 +111,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 weapons.HasKey(w => w.Id);
                 weapons.Property<int>(PositionColumn);
             });
+            character.OwnsMany(c => c.Armor, armor =>
+            {
+                armor.ToTable("Armor");
+                armor.WithOwner().HasForeignKey("CharacterId");
+                armor.HasKey(a => a.Id);
+                armor.Property<int>(PositionColumn);
+            });
+            character.OwnsMany(c => c.Items, items =>
+            {
+                items.ToTable("Items");
+                items.WithOwner().HasForeignKey("CharacterId");
+                items.HasKey(i => i.Id);
+                items.Property<int>(PositionColumn);
+            });
+
             character.OwnsMany(c => c.SpecialActions, actions =>
             {
                 actions.ToTable("SpecialActions");

@@ -145,7 +145,7 @@ public class CreationCatalogTests
     {
         var dagger = CreationCatalog.Weapon("dagger");
         Assert.Equal("5 фт, бросок 20/60 фт", dagger.RangeText);
-        Assert.Equal("Фехтовальное, лёгкое, метательное. В запасе: 2.", dagger.Describe(hasMastery: false, count: 2));
+        Assert.Equal("Фехтовальное, лёгкое, метательное.", dagger.Describe(hasMastery: false));
         Assert.StartsWith("Фехтовальное, лёгкое, метательное. Мастерство «Надрез»: ", dagger.Describe(hasMastery: true));
 
         Assert.Equal("150/600 фт", CreationCatalog.Weapon("longbow").RangeText);

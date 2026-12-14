@@ -86,7 +86,8 @@ public class CharacterDraftTests
         Assert.Equal(12, paladin.HitPoints.Max);        // к10 + Телосложение +2
         Assert.Equal(12, paladin.HitPoints.Current);
         Assert.Equal(18, paladin.ArmorClass);           // кольчуга 16 и щит 2
-        Assert.Equal(["Кольчуга", "Щит"], paladin.ArmorParts.Select(p => p.Name));
+        Assert.Equal(["Кольчуга", "Щит"], paladin.Armor.Select(p => p.Name));
+        Assert.All(paladin.Armor, piece => Assert.True(piece.IsEquipped));
 
         Assert.Equal(AbilityType.Charisma, paladin.Spellcasting!.Ability);
         Assert.Equal(2, paladin.Spellcasting.Slot(1)!.Max);
@@ -105,15 +106,20 @@ public class CharacterDraftTests
         Assert.True(longsword.IsMelee);
         Assert.Equal(5, paladin.AttackBonus(longsword));  // Сила +3 и мастерство +2
         Assert.Contains("Мастерство «Ослабление»", longsword.Description);
-        Assert.Contains("В запасе: 6.", paladin.Weapons[1].Description);
+        Assert.Equal(6, paladin.Weapons[1].Quantity);
+        Assert.Equal(2, paladin.Weapons[1].Weight);
         Assert.DoesNotContain("Мастерство", paladin.Weapons[2].Description);
         Assert.Equal(AbilityType.Dexterity, paladin.Weapons[3].Ability);
         Assert.Equal(["Длинный меч", "Метательное копьё"], paladin.WeaponMasteries);
 
         Assert.Equal(
-            ["Священный символ", "Набор священника", "20 стрел", "Игровой набор", "Набор лекаря", "Колчан", "Дорожная одежда"],
-            paladin.Equipment);
-        Assert.Equal(23, paladin.Gold);                   // 9 из набора класса и 14 из набора предыстории
+            ["Священный символ", "Набор священника", "Стрелы", "Игровой набор", "Набор лекаря", "Колчан", "Дорожная одежда"],
+            paladin.Items.Select(i => i.Name));
+        var arrows = paladin.Items.Single(i => i.Name == "Стрелы");
+        Assert.Equal((20, ItemCategory.Supplies), (arrows.Quantity, arrows.Category));
+        Assert.True(paladin.Items[0].IsEquipped);         // символ носят на себе, остальное в рюкзаке
+        Assert.False(paladin.Items[1].IsEquipped);
+        Assert.Equal(23, paladin.Coins.Gold);                  // 9 из набора класса и 14 из набора предыстории
 
         Assert.Equal(DamageRelation.Resist, paladin.Defenses.Single(d => d.DamageType == DamageType.Acid).Relation);
         Assert.Equal(
@@ -143,7 +149,7 @@ public class CharacterDraftTests
             Assert.Equal(draft.HitPoints, character.HitPoints.Max);
             Assert.Equal(draft.ArmorClass, character.ArmorClass);
             Assert.Equal(draft.Speed, character.Speed);
-            Assert.Equal(draft.Gold, character.Gold);
+            Assert.Equal(draft.Gold, character.Coins.Gold);
             Assert.Equal(cls.SkillCount + 2 + (species.SkillChoice is null ? 0 : 1), character.SkillProficiencies.Count);
             Assert.Equal(cls.WeaponMasteryCount, character.WeaponMasteries.Count);
             Assert.Equal(3, character.Languages.Count);
@@ -179,10 +185,13 @@ public class CharacterDraftTests
         var barbarian = Quick("barbarian", "soldier", "orc").Build(Now);
         Assert.Equal(
             [("Защита без доспехов", 10), ("Ловкость", 1), ("Телосложение", 2)],
-            barbarian.ArmorParts.Select(p => (p.Name, p.Value)));
+            barbarian.ArmorClassParts().Select(p => (p.Name, p.Value)));
+        Assert.Equal(AbilityType.Constitution, barbarian.UnarmoredDefenseAbility);
 
-        // У волшебника слагаемых нет: 10 + Ловкость считает сам персонаж и не отстанет, если Ловкость изменится.
-        Assert.Empty(Quick("wizard", "sage", "elf").Build(Now).ArmorParts);
+        var wizard = Quick("wizard", "sage", "elf").Build(Now);
+        Assert.Equal([("Без доспехов", 10), ("Ловкость", 1)], wizard.ArmorClassParts().Select(p => (p.Name, p.Value)));
+        Assert.Null(wizard.UnarmoredDefenseAbility);
+        Assert.Empty(wizard.Armor);
     }
 
     [Fact]
@@ -194,10 +203,10 @@ public class CharacterDraftTests
 
         var fighter = draft.Build(Now);
 
-        Assert.Equal(155 + 50, fighter.Gold);
+        Assert.Equal(155 + 50, fighter.Coins.Gold);
         Assert.Empty(fighter.Weapons);
-        Assert.Empty(fighter.Equipment);
-        Assert.Empty(fighter.ArmorParts);
+        Assert.Empty(fighter.Items);
+        Assert.Empty(fighter.Armor);
         Assert.Equal(12, fighter.ArmorClass);   // 10 + Ловкость 15 (+2): солдат добавил +1 к 14
     }
 
@@ -213,7 +222,7 @@ public class CharacterDraftTests
 
         Assert.Equal(14, fighter.ArmorClass);   // проклёпанный кожаный 12 + Ловкость +2
         Assert.Equal(["Скимитар", "Короткий меч", "Длинный лук", "Копьё", "Короткий лук"], fighter.Weapons.Select(w => w.Name));
-        Assert.Equal(11 + 14, fighter.Gold);
+        Assert.Equal(11 + 14, fighter.Coins.Gold);
     }
 
     [Fact]
@@ -222,7 +231,7 @@ public class CharacterDraftTests
         var rogue = Quick("rogue", "criminal", "halfling").Build(Now);
 
         var dagger = rogue.Weapons.Single(w => w.Name == "Кинжал");
-        Assert.Contains("В запасе: 4.", dagger.Description);
+        Assert.Equal(4, dagger.Quantity);
         Assert.Equal(AbilityType.Dexterity, dagger.Ability);
         Assert.Equal(["Воровские инструменты"], rogue.ToolProficiencies);
     }
@@ -575,7 +584,7 @@ public class CharacterDraftTests
         Assert.Equal("Моряк", rogue.Background);
         Assert.Equal(4, rogue.SkillProficiencies.Count(s => s is not (Skill.Acrobatics or Skill.Perception)));
         Assert.Contains("Инструменты навигатора", rogue.ToolProficiencies);
-        Assert.Equal(8 + 50, rogue.Gold);                   // своя предыстория даёт только 50 зм
+        Assert.Equal(8 + 50, rogue.Coins.Gold);                   // своя предыстория даёт только 50 зм
         Assert.Equal("", rogue.Features.Single(f => f.Name == "Черта: Драчун").Description);
         Assert.Equal(17, rogue.Abilities.Dexterity.Score);  // +2 к Ловкости из трёх выбранных
 
@@ -641,7 +650,7 @@ public class CharacterDraftTests
         Assert.Equal(expected.Weapons.Select(w => (w.Name, w.Description)), actual.Weapons.Select(w => (w.Name, w.Description)));
         Assert.Equal(expected.Features.Select(f => f.Name), actual.Features.Select(f => f.Name));
         Assert.Equal(expected.Lineage, actual.Lineage);
-        Assert.Equal(expected.Gold, actual.Gold);
+        Assert.Equal(expected.Coins.Gold, actual.Coins.Gold);
         Assert.Equal("Седые волосы", actual.Appearance);
 
         // Сохраняются только выборы: справочник в черновик не попадает.

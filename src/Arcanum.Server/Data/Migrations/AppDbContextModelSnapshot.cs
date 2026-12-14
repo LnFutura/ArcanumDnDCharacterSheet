@@ -45,14 +45,7 @@ namespace Arcanum.Server.Data.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.PrimitiveCollection<string>("Equipment")
-                        .IsRequired()
-                        .HasColumnType("TEXT");
-
                     b.Property<bool>("GainsInspirationOnLongRest")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int>("Gold")
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("HasHeroicInspiration")
@@ -98,6 +91,9 @@ namespace Arcanum.Server.Data.Migrations
 
                     b.PrimitiveCollection<string>("ToolProficiencies")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UnarmoredDefenseAbility")
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAt")
@@ -373,13 +369,37 @@ namespace Arcanum.Server.Data.Migrations
                                 .HasForeignKey("CharacterId");
                         });
 
-                    b.OwnsMany("Arcanum.Domain.ArmorPart", "ArmorParts", b1 =>
+                    b.OwnsMany("Arcanum.Domain.ArmorPiece", "Armor", b1 =>
                         {
                             b1.Property<Guid>("Id")
                                 .ValueGeneratedOnAdd()
                                 .HasColumnType("TEXT");
 
+                            b1.Property<int>("ArmorClass")
+                                .HasColumnType("INTEGER");
+
                             b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Description")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Dexterity")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<bool>("HasStealthDisadvantage")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("IsAttuned")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("IsEquipped")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
                                 .HasColumnType("TEXT");
 
                             b1.Property<string>("Name")
@@ -389,14 +409,45 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Property<int>("Position")
                                 .HasColumnType("INTEGER");
 
-                            b1.Property<int>("Value")
+                            b1.Property<int>("Quantity")
                                 .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("RequiresAttunement")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<double>("Weight")
+                                .HasColumnType("REAL");
 
                             b1.HasKey("Id");
 
                             b1.HasIndex("CharacterId");
 
-                            b1.ToTable("ArmorParts", (string)null);
+                            b1.ToTable("Armor", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
+                    b.OwnsOne("Arcanum.Domain.Coins", "Coins", b1 =>
+                        {
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Copper")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Gold")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Platinum")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Silver")
+                                .HasColumnType("INTEGER");
+
+                            b1.HasKey("CharacterId");
+
+                            b1.ToTable("Characters");
 
                             b1.WithOwner()
                                 .HasForeignKey("CharacterId");
@@ -510,6 +561,55 @@ namespace Arcanum.Server.Data.Migrations
                             b1.HasKey("CharacterId");
 
                             b1.ToTable("Characters");
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
+                    b.OwnsMany("Arcanum.Domain.Item", "Items", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Category")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Description")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<bool>("IsAttuned")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("IsEquipped")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Name")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Quantity")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("RequiresAttunement")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<double>("Weight")
+                                .HasColumnType("REAL");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("CharacterId");
+
+                            b1.ToTable("Items", (string)null);
 
                             b1.WithOwner()
                                 .HasForeignKey("CharacterId");
@@ -728,6 +828,12 @@ namespace Arcanum.Server.Data.Migrations
                                 .IsRequired()
                                 .HasColumnType("TEXT");
 
+                            b1.Property<bool>("IsAttuned")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("IsEquipped")
+                                .HasColumnType("INTEGER");
+
                             b1.Property<bool>("IsMelee")
                                 .HasColumnType("INTEGER");
 
@@ -741,9 +847,18 @@ namespace Arcanum.Server.Data.Migrations
                             b1.Property<int>("Position")
                                 .HasColumnType("INTEGER");
 
+                            b1.Property<int>("Quantity")
+                                .HasColumnType("INTEGER");
+
                             b1.Property<string>("Range")
                                 .IsRequired()
                                 .HasColumnType("TEXT");
+
+                            b1.Property<bool>("RequiresAttunement")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<double>("Weight")
+                                .HasColumnType("REAL");
 
                             b1.HasKey("Id");
 
@@ -760,7 +875,10 @@ namespace Arcanum.Server.Data.Migrations
 
                     b.Navigation("ActiveEffects");
 
-                    b.Navigation("ArmorParts");
+                    b.Navigation("Armor");
+
+                    b.Navigation("Coins")
+                        .IsRequired();
 
                     b.Navigation("Concentration")
                         .IsRequired();
@@ -774,6 +892,8 @@ namespace Arcanum.Server.Data.Migrations
 
                     b.Navigation("HitPoints")
                         .IsRequired();
+
+                    b.Navigation("Items");
 
                     b.Navigation("Resources");
 

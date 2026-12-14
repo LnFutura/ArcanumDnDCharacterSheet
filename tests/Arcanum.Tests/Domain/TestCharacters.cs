@@ -3,7 +3,7 @@ using Arcanum.Domain;
 namespace Arcanum.Tests.Domain;
 
 /// <summary>
-/// Стабильный персонаж для тестов, перенесён из fixtures.ts прототипа: драконорождённый паладин
+/// Стабильный персонаж для тестов: драконорождённый паладин
 /// 5 уровня, сопротивление огню, ячейки 4/2. Демо-персонаж может меняться, а тесты опираются на этого.
 /// </summary>
 public static class TestCharacters
@@ -18,7 +18,7 @@ public static class TestCharacters
         CharacterClass = "Паладин",
         Level = 5,
         HitDie = 10,
-        ArmorParts = [new() { Name = "Латы", Value = 18 }],
+        Armor = [new() { Name = "Латы", ArmorClass = 18, Dexterity = DexterityLimit.None, Weight = 65 }],
         Speed = 30,
         Abilities = new Abilities
         {
