@@ -1,0 +1,21 @@
+@* Отметка рядом с «Готово» в правке на месте: сохранено, ещё сохраняется или почему не сохранилось. *@
+@if (Problem is not null)
+{
+    <span class="nt-saved bad">@Problem</span>
+}
+else if (IsWaiting)
+{
+    <span class="nt-saved wait">Сохраняется…</span>
+}
+else if (IsStored)
+{
+    <span class="nt-saved">✓ Сохранено</span>
+}
+
+@code {
+    [Parameter] public string? Problem { get; set; }
+    [Parameter] public bool IsWaiting { get; set; }
+
+    /// <summary>Есть ли что показывать как сохранённое: у новой пустой записи ещё нечего.</summary>
+    [Parameter] public bool IsStored { get; set; } = true;
+}

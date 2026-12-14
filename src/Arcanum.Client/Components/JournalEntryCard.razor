@@ -1,0 +1,32 @@
+@* Запись в списке журнала. Нажатие открывает её для чтения: там же правка, закрепление и удаление. *@
+<div class="panel nt-entry @(Entry.IsPinned ? "pinned" : "")" role="button" tabindex="0" @onclick="OnOpen">
+    <div class="nt-e-top">
+        @if (Entry.Category is { } category)
+        {
+            <span class="nt-tag @NotesTexts.TagClass(category)">@NotesTexts.Tag(category)</span>
+        }
+        @if (Entry.IsPinned)
+        {
+            <span class="nt-e-pin"><PinIcon />закреплено</span>
+        }
+        <span class="nt-e-date">@NotesTexts.Date(Entry.CreatedAt.ToLocalTime(), DateTime.Now)</span>
+    </div>
+    @if (Entry.Title.Length > 0)
+    {
+        <div class="nt-e-t">@Entry.Title</div>
+    }
+    @if (Entry.Text.Length > 0)
+    {
+        bool isLong = NotesTexts.IsLong(Entry.Text);
+        <div class="nt-e-x @(isLong ? "nt-clamp3" : "")">@Entry.Text</div>
+        @if (isLong)
+        {
+            <span class="nt-more">Читать дальше</span>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
+    [Parameter] public EventCallback OnOpen { get; set; }
+}

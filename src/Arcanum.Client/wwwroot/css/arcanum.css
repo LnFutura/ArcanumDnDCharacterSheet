@@ -967,3 +967,100 @@ input.amt-val:focus { border-bottom: 1px solid var(--gold-dim); }
 .sp-input.gr-select { appearance: none; -webkit-appearance: none; padding-right: 34px; cursor: pointer;
   background-image: linear-gradient(45deg, transparent 50%, var(--gold-2) 50%), linear-gradient(135deg, var(--gold-2) 50%, transparent 50%);
   background-position: calc(100% - 19px) 19px, calc(100% - 13px) 19px; background-size: 6px 6px, 6px 6px; background-repeat: no-repeat; }
+
+
+/* --- Экран «Заметки»: описание персонажа, журнал записей, чтение во весь экран и правка на месте --- */
+
+.nt-body > * { flex: none; }
+
+/* Карточка «Персонаж» */
+.nt-card-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+.nt-card-head.flat { padding: 0; }
+.screen .nt-card-head .panel-label, .screen .nt-jhead .panel-label { color: var(--gold); margin-bottom: 0; }
+.nt-card-body { padding: 0 14px 8px; }
+.nt-mini { margin-left: auto; width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; padding: 0; cursor: pointer; font-size: 15px; color: var(--gold-2); border: 1px solid var(--hairline); background: var(--panel); font-family: "EB Garamond", Georgia, serif; }
+.nt-mini svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.nt-mini.on { color: var(--gold); border-color: var(--gold-2); background: oklch(0.62 0.07 82 / 0.15); }
+.nt-camp { display: flex; align-items: baseline; gap: 8px; padding-bottom: 9px; }
+.nt-camp .k, .nt-fld-k { font-family: Cinzel, "EB Garamond", serif; font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text-dim); }
+.nt-camp .v { font-style: italic; font-size: 15px; color: var(--gold); overflow-wrap: anywhere; }
+.nt-fld { padding: 9px 0; border-top: 1px solid var(--hairline-soft); display: flex; flex-direction: column; gap: 4px; }
+.nt-fld.add { gap: 8px; }
+.nt-fld-v { font-size: 15px; line-height: 1.4; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+.nt-clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.nt-more { align-self: flex-start; padding: 2px 0; border: 0; background: none; cursor: pointer; font-family: Cinzel, "EB Garamond", serif; font-size: 10px; letter-spacing: 0.8px; color: var(--gold-2); border-bottom: 1px dashed var(--gold-dim); }
+.nt-al-row { display: flex; align-items: center; gap: 10px; }
+.nt-al-mini { display: grid; grid-template-columns: repeat(3, 9px); gap: 2px; flex: none; }
+.nt-al-mini i { width: 9px; height: 9px; border-radius: 2px; border: 1px solid var(--hairline); box-sizing: border-box; }
+.nt-al-mini i.on { background: var(--gold); border-color: var(--gold); }
+.nt-add-fld { align-self: stretch; display: flex; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 9px; cursor: pointer; border: 1.5px dashed var(--gold-dim); background: oklch(0.62 0.07 82 / 0.05); font-family: Cinzel, "EB Garamond", serif; font-size: 10.5px; letter-spacing: 0.8px; color: var(--gold); }
+.nt-empty-v { font-style: italic; font-size: 14px; color: var(--text-dim); }
+
+/* Метки и отборы */
+.nt-tag { display: inline-flex; align-items: center; font-family: Cinzel, "EB Garamond", serif; font-size: 8.5px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; padding: 3px 6px; border-radius: 5px; border: 1px solid; line-height: 1; white-space: nowrap; }
+.nt-tag.q { color: var(--gold); border-color: var(--gold-dim); background: oklch(0.62 0.07 82 / 0.1); }
+.nt-tag.p { color: var(--arcane-ink); border-color: var(--arcane); background: var(--arcane-wash); }
+.nt-tag.m { color: var(--emerald-ink); border-color: oklch(0.6 0.1 152 / 0.6); background: oklch(0.6 0.1 152 / 0.08); }
+.nt-tag.o { color: var(--text-dim); border-color: var(--hairline); }
+.nt-filters { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.nt-filters::-webkit-scrollbar { display: none; }
+.nt-filters .sp-chip .n { margin-left: 5px; opacity: 0.75; }
+
+/* Журнал */
+.nt-jhead { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 2px 0; }
+.nt-cnt { font-style: italic; font-size: 12.5px; color: var(--text-dim); }
+.nt-entry { padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
+.nt-entry.pinned { border-color: var(--gold-dim); box-shadow: 0 0 0 1px var(--gold-dim), oklch(0 0 0 / 0.1) 0 4px 12px; }
+.nt-e-top { display: flex; align-items: center; gap: 8px; }
+.nt-e-date { margin-left: auto; font-style: italic; font-size: 12.5px; color: var(--text-dim); text-align: right; }
+.nt-e-pin { display: inline-flex; align-items: center; gap: 4px; font-family: Cinzel, "EB Garamond", serif; font-size: 8.5px; letter-spacing: 0.8px; text-transform: uppercase; color: var(--gold); }
+.nt-e-pin svg { width: 11px; height: 11px; fill: var(--gold); }
+.nt-e-t { font-size: 17.5px; font-weight: 600; color: var(--parchment); line-height: 1.15; overflow-wrap: anywhere; }
+.nt-e-x { font-size: 14.5px; line-height: 1.4; color: var(--text-dim); white-space: pre-line; overflow-wrap: anywhere; }
+.nt-empty { padding-top: 6px; padding-bottom: 20px; }
+.nt-empty .sp-empty-art { width: 112px; height: 126px; }
+.nt-empty .sp-empty-art span { font-size: 46px; }
+.nt-none { padding: 6px 2px 12px; text-align: center; }
+
+/* Чтение во весь экран: закрывает и шапку, и нижнюю панель вкладок */
+.nt-reader { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; background: inherit; }
+.nt-reader-bar { flex: none; display: flex; align-items: center; gap: 6px; padding: max(12px, env(safe-area-inset-top)) 10px 6px; }
+.nt-back { display: inline-flex; align-items: center; gap: 4px; height: 44px; padding: 0 10px; border: 0; background: none; cursor: pointer; font-family: Cinzel, "EB Garamond", serif; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--gold-2); }
+.nt-back b { font-size: 22px; font-weight: 400; line-height: 1; margin-top: -3px; }
+.screen .nt-reader-body { padding: 0 0 14px; gap: 0; }
+.nt-page { flex: none; margin: 0 14px; padding: 22px 22px 26px; display: flex; flex-direction: column; gap: 12px; }
+.nt-page-t { font-size: 27px; font-weight: 700; line-height: 1.1; color: var(--parchment); overflow-wrap: anywhere; }
+.nt-page-x { font-size: 17px; line-height: 1.55; color: var(--text); white-space: pre-line; overflow-wrap: anywhere; }
+.nt-page-x::first-letter { float: left; font-size: 52px; line-height: 0.85; font-weight: 700; color: var(--gold); padding: 4px 7px 0 0; }
+.nt-rule { display: flex; align-items: center; gap: 10px; color: var(--gold-dim); font-size: 10px; }
+.nt-rule::before, .nt-rule::after { content: ""; flex: 1; height: 1px; background: var(--hairline); }
+.nt-reader-foot { flex: none; display: flex; justify-content: space-around; padding: 10px 14px max(22px, env(safe-area-inset-bottom)); border-top: 1px solid var(--hairline); background: linear-gradient(180deg, var(--panel), var(--leather)); }
+.nt-rf { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 70px; padding: 4px 0; border: 0; background: none; cursor: pointer; font-family: Cinzel, "EB Garamond", serif; font-size: 9px; letter-spacing: 1px; text-transform: uppercase; color: var(--text-dim); }
+.nt-rf span { display: grid; place-items: center; height: 22px; font-size: 18px; font-family: "EB Garamond", Georgia, serif; color: var(--gold-2); letter-spacing: 0; }
+.nt-rf svg { width: 18px; height: 18px; fill: currentColor; }
+.nt-rf.danger, .nt-rf.danger span { color: var(--crimson-br); }
+
+/* Правка на месте */
+.nt-ed { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; border-color: var(--gold-2); box-shadow: 0 0 0 1px var(--gold-2), oklch(0 0 0 / 0.12) 0 4px 12px; }
+.nt-title-in { width: 100%; box-sizing: border-box; height: 44px; padding: 0 12px; border-radius: 9px; outline: none; font-family: "EB Garamond", Georgia, serif; font-size: 18px; font-weight: 600; color: var(--parchment); background: var(--leather-2); border: 1px solid var(--hairline); }
+.nt-title-in:focus { border-color: var(--gold-2); }
+.nt-title-in::placeholder { color: var(--text-faint); font-style: italic; font-weight: 400; }
+.sp-input.ta.nt-ta-s { height: 76px; }
+.sp-input.ta.nt-ta-m { height: 120px; }
+.sp-input.ta.nt-ta-l { height: 160px; }
+.nt-ed-foot { display: flex; align-items: center; gap: 10px; }
+.nt-ed-foot .sp-btn { margin-left: auto; height: 38px; padding: 0 18px; }
+.nt-ed-foot .nt-saved + .sp-btn { margin-left: 0; }
+.nt-saved { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font-style: italic; font-size: 12.5px; color: var(--emerald-ink); }
+.nt-saved.wait { color: var(--text-dim); }
+.nt-saved.bad { color: var(--crimson-br); text-align: right; }
+.nt-al-pick { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.nt-al-pick button { padding: 8px 2px; border-radius: 8px; cursor: pointer; font-family: "EB Garamond", Georgia, serif; font-size: 12.5px; line-height: 1.15; color: var(--text-dim); border: 1px solid var(--hairline-soft); background: var(--panel); }
+.nt-al-pick button.on { color: var(--gold); border-color: var(--gold-2); background: oklch(0.62 0.07 82 / 0.15); }
+
+/* Отмена удаления: полоска внизу убывает, пока запись ещё можно вернуть */
+.nt-undo { position: absolute; left: 14px; right: 14px; bottom: calc(70px + env(safe-area-inset-bottom)); z-index: 8; display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; border-radius: 12px; background: var(--panel-2); border: 1px solid var(--gold-dim); box-shadow: oklch(0 0 0 / 0.3) 0 8px 20px; }
+.nt-undo span { flex: 1; font-style: italic; font-size: 14px; color: var(--text); line-height: 1.25; overflow-wrap: anywhere; }
+.nt-undo .sp-btn { height: 38px; padding: 0 16px; }
+.nt-undo-bar { position: absolute; left: 14px; bottom: 0; height: 2px; width: calc(100% - 28px); background: var(--gold); border-radius: 1px; transform-origin: left; animation: nt-undo-left linear forwards; }
+@keyframes nt-undo-left { from { transform: scaleX(1); } to { transform: scaleX(0); } }

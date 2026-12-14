@@ -1,0 +1,80 @@
+@* Правка записи журнала на её месте в списке; так же заводится новая запись. *@
+@inherits NotesEditor
+
+<div class="panel nt-ed">
+    <input @ref="_titleInput" class="nt-title-in" value="@_title" maxlength="@Character.MaxJournalTitleLength"
+           placeholder="Заголовок" aria-label="Заголовок записи" @oninput="e => Typed(() => _title = Text(e))" />
+    <div class="sp-chips">
+        @foreach (var category in NotesTexts.Categories)
+        {
+            <span class="sp-chip @(_category == category ? "on" : "")" @onclick="() => Picked(() => _category = category)">@NotesTexts.Tag(category)</span>
+        }
+        <span class="sp-chip @(_category is null ? "on" : "")" @onclick="() => Picked(() => _category = null)">без метки</span>
+    </div>
+    <textarea class="sp-input ta nt-ta-m" value="@_text" maxlength="@Character.MaxJournalTextLength"
+              placeholder="Текст записи" aria-label="Текст записи" @oninput="e => Typed(() => _text = Text(e))"></textarea>
+    <div class="nt-ed-foot">
+        @if (IsStored)
+        {
+            <button class="sp-lnk danger left" @onclick="Remove">Удалить запись</button>
+        }
+        <SaveMark Problem="@Problem" IsWaiting="IsWaiting" IsStored="IsStored" />
+        <button class="sp-btn" @onclick="Done">Готово</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+
+    /// <summary>Номер записи. У новой записи его выдаёт экран: в журнале она появится с первым сохранением.</summary>
+    [Parameter, EditorRequired] public Guid EntryId { get; set; }
+
+    /// <summary>Метка новой записи: та, по которой сейчас отобран журнал.</summary>
+    [Parameter] public JournalCategory? StartCategory { get; set; }
+
+    [Parameter] public EventCallback OnDone { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+
+    private ElementReference _titleInput;
+    private string _title = "";
+    private string _text = "";
+    private JournalCategory? _category;
+
+    private bool IsStored => Character.FindJournalEntry(EntryId) is not null;
+
+    private bool IsBlank => string.IsNullOrWhiteSpace(_title) && string.IsNullOrWhiteSpace(_text);
+
+    protected override void OnInitialized()
+    {
+        var entry = Character.FindJournalEntry(EntryId);
+        _title = entry?.Title ?? "";
+        _text = entry?.Text ?? "";
+        _category = entry is null ? StartCategory : entry.Category;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Курсор в заголовок: заодно браузер прокручивает список к записи, открытой на правку из чтения.
+        if (firstRender) await _titleInput.FocusAsync();
+    }
+
+    protected override string? Save()
+    {
+        // Новую запись, в которой ещё ничего не написано, сохранять рано: выбор метки не ошибка.
+        if (IsBlank && !IsStored) return null;
+
+        var entry = new JournalEntry { Id = EntryId, Title = _title, Text = _text, Category = _category };
+        return State.TryApply(character => character.SaveJournalEntry(entry, DateTime.UtcNow));
+    }
+
+    private async Task Remove()
+    {
+        Discard();
+        await OnRemove.InvokeAsync();
+    }
+
+    private async Task Done()
+    {
+        if (SaveNow()) await OnDone.InvokeAsync();
+    }
+}

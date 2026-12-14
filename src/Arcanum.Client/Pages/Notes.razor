@@ -1,0 +1,228 @@
+@page "/notes"
+@inherits CharacterScreen
+
+<PageTitle>Arcanum</PageTitle>
+
+@if (State.Character is { } character)
+{
+    var all = character.JournalEntries();
+    // Запись на правке остаётся на месте, даже если после смены метки перестала подходить под отбор.
+    var shown = all.Where(entry => entry.Id != _newId && (entry.Id == _editingId || entry.Matches(_filter, _search))).ToList();
+    bool isEditing = _isEditingProfile || _editingId is not null || _newId is not null;
+
+    <CharacterHeader Character="character">
+        <button class="sp-round" aria-label="Новая запись" @onclick="StartEntry">+</button>
+    </CharacterHeader>
+
+    <div class="body scroll nt-body">
+        @if (State.SaveError is { } saveError)
+        {
+            <div class="cc-save-error">@saveError</div>
+        }
+
+        @if (_isEditingProfile)
+        {
+            <NotesProfileEdit Character="character" Focus="_profileFocus" OnDone="() => _isEditingProfile = false" />
+        }
+        else
+        {
+            <NotesProfileCard Character="character" OnEdit="EditProfile" />
+        }
+
+        <div class="nt-jhead">
+            <span class="panel-label">Журнал</span>
+            @if (all.Count > 0)
+            {
+                @if (!isEditing)
+                {
+                    <span class="nt-cnt">@NotesTexts.Count(all.Count)</span>
+                }
+                <button class="nt-mini @(_isSearching ? "on" : "")" aria-label="Поиск по журналу" @onclick="ToggleSearch">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                </button>
+            }
+        </div>
+        @if (_isSearching)
+        {
+            <div class="sp-search nt-search">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                <input @ref="_searchInput" value="@_search" placeholder="Заголовок или текст" aria-label="Поиск по журналу" maxlength="60"
+                       @oninput="e => _search = e.Value as string ?? string.Empty" />
+                @if (!string.IsNullOrWhiteSpace(_search))
+                {
+                    <span class="cnt">@shown.Count</span>
+                }
+            </div>
+        }
+        @if (all.Count > 0 && !isEditing)
+        {
+            <div class="nt-filters">
+                <span class="sp-chip @(_filter is null ? "on" : "")" @onclick="() => _filter = null">Все<span class="n">@all.Count</span></span>
+                @foreach (var category in NotesTexts.Categories)
+                {
+                    <span class="sp-chip @(_filter == category ? "on" : "")" @onclick="() => _filter = category">
+                        @NotesTexts.Filter(category)<span class="n">@all.Count(entry => entry.Category == category)</span>
+                    </span>
+                }
+            </div>
+        }
+
+        @if (_newId is { } newId)
+        {
+            <JournalEntryEdit @key="newId" Character="character" EntryId="newId" StartCategory="_filter"
+                              OnDone="CloseEditors" OnRemove="() => Remove(newId)" />
+        }
+        @foreach (var entry in shown)
+        {
+            if (entry.Id == _editingId)
+            {
+                <JournalEntryEdit @key="entry.Id" Character="character" EntryId="entry.Id"
+                                  OnDone="CloseEditors" OnRemove="() => Remove(entry.Id)" />
+            }
+            else
+            {
+                <JournalEntryCard @key="entry.Id" Entry="entry" OnOpen="() => _readingId = entry.Id" />
+            }
+        }
+
+        @if (all.Count == 0 && _newId is null)
+        {
+            <div class="sp-empty nt-empty">
+                <div class="sp-empty-art"><span>❧</span></div>
+                <div class="sp-empty-t">Журнал пуст</div>
+                <div class="sp-empty-s">Записывайте имена, места и обещания — всё, что пригодится через неделю.</div>
+                <button class="sp-btn" @onclick="StartEntry">Первая запись</button>
+            </div>
+        }
+        else if (shown.Count == 0 && _newId is null)
+        {
+            <div class="st-none nt-none">@(string.IsNullOrWhiteSpace(_search) ? "С такой меткой записей нет." : "Ничего не найдено.")</div>
+        }
+    </div>
+
+    @if (_readingId is { } readingId && character.FindJournalEntry(readingId) is { } reading)
+    {
+        <JournalReader Entry="reading" OnClose="() => _readingId = null" OnEdit="() => Edit(readingId)"
+                       OnPin="() => TogglePin(reading)" OnRemove="() => Remove(readingId)" />
+    }
+    @if (_undo.Text is { } removedText && _removed is not null)
+    {
+        <div class="nt-undo" role="status">
+            <span>@removedText</span>
+            <button class="sp-btn" @onclick="Restore">Вернуть</button>
+            <i class="nt-undo-bar" style="animation-duration: @(UndoSeconds)s"></i>
+        </div>
+    }
+    else if (_toast.Text is { } toast)
+    {
+        <div class="cc-toast sp-toast" @onclick="_toast.Close">@toast</div>
+    }
+}
+else
+{
+    <LoadingMessage />
+}
+
+@code {
+    private const int UndoSeconds = 6;
+
+    private readonly ToastTimer _undo;
+    private readonly ToastTimer _toast;
+    private ElementReference _searchInput;
+    private bool _focusSearch;
+
+    private bool _isEditingProfile;
+    private ProfileField _profileFocus;
+
+    // Одновременно правится одна запись: либо существующая, либо новая, которой в журнале ещё может не быть.
+    private Guid? _editingId;
+    private Guid? _newId;
+    private Guid? _readingId;
+
+    private JournalCategory? _filter;
+    private bool _isSearching;
+    private string _search = "";
+
+    private JournalEntry? _removed;
+
+    public Notes()
+    {
+        _undo = new ToastTimer(StateHasChanged, TimeSpan.FromSeconds(UndoSeconds));
+        _toast = new ToastTimer(StateHasChanged, TimeSpan.FromSeconds(2.8));
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _undo.Dispose();
+        _toast.Dispose();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusSearch) return;
+
+        _focusSearch = false;
+        await _searchInput.FocusAsync();
+    }
+
+    private void EditProfile(ProfileField focus)
+    {
+        _profileFocus = focus;
+        _isEditingProfile = true;
+    }
+
+    private void StartEntry()
+    {
+        _editingId = null;
+        _newId ??= Guid.NewGuid();
+    }
+
+    private void Edit(Guid id)
+    {
+        _readingId = null;
+        _newId = null;
+        _editingId = id;
+    }
+
+    private void CloseEditors()
+    {
+        _editingId = null;
+        _newId = null;
+    }
+
+    private void TogglePin(JournalEntry entry)
+    {
+        if (State.TryApply(character => character.SetJournalPinned(entry.Id, !entry.IsPinned)) is { } error) _toast.Show(error);
+    }
+
+    private void Remove(Guid id)
+    {
+        _readingId = null;
+        CloseEditors();
+
+        JournalEntry? removed = null;
+        State.Apply(character => removed = character.RemoveJournalEntry(id));
+        if (removed is null) return;
+
+        // Вернуть можно только последнюю удалённую запись: прежняя к этому моменту удалена насовсем.
+        _removed = removed;
+        _undo.Show(NotesTexts.Removed(removed));
+    }
+
+    private void Restore()
+    {
+        if (_removed is not { } removed) return;
+
+        _removed = null;
+        _undo.Close();
+        if (State.TryApply(character => character.RestoreJournalEntry(removed)) is { } error) _toast.Show(error);
+    }
+
+    private void ToggleSearch()
+    {
+        _isSearching = !_isSearching;
+        _search = "";
+        _focusSearch = _isSearching;
+    }
+}

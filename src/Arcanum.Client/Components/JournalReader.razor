@@ -1,0 +1,51 @@
+@* Запись журнала во весь экран: длинный текст читается целиком, внизу действия с записью. *@
+<div class="nt-reader">
+    <div class="nt-reader-bar"><button class="nt-back" @onclick="OnClose"><b>‹</b>Журнал</button></div>
+    <div class="body scroll nt-reader-body">
+        <div class="panel nt-page">
+            <div class="nt-e-top">
+                @if (Entry.Category is { } category)
+                {
+                    <span class="nt-tag @NotesTexts.TagClass(category)">@NotesTexts.Tag(category)</span>
+                }
+                @if (Entry.IsPinned)
+                {
+                    <span class="nt-e-pin"><PinIcon />закреплено</span>
+                }
+                <span class="nt-e-date">@DateLine</span>
+            </div>
+            @if (Entry.Title.Length > 0)
+            {
+                <div class="nt-page-t">@Entry.Title</div>
+                <div class="nt-rule">◆</div>
+            }
+            @if (Entry.Text.Length > 0)
+            {
+                <div class="nt-page-x">@Entry.Text</div>
+            }
+        </div>
+    </div>
+    <div class="nt-reader-foot">
+        <button class="nt-rf" @onclick="OnEdit"><span>✎</span>Изменить</button>
+        <button class="nt-rf" @onclick="OnPin"><span><PinIcon /></span>@(Entry.IsPinned ? "Открепить" : "Закрепить")</button>
+        <button class="nt-rf danger" @onclick="OnRemove"><span>✕</span>Удалить</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public JournalEntry Entry { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback OnPin { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+
+    private string DateLine
+    {
+        get
+        {
+            DateTime created = Entry.CreatedAt.ToLocalTime(), updated = Entry.UpdatedAt.ToLocalTime(), now = DateTime.Now;
+            string date = NotesTexts.Date(created, now);
+            return NotesTexts.Edited(created, updated, now) is { } edited ? $"{date} · {edited}" : date;
+        }
+    }
+}

@@ -1,0 +1,80 @@
+@* Карточка «Персонаж» на экране «Заметки»: кампания, мировоззрение, внешность и биография для чтения. *@
+@using Arcanum.Domain.Creation
+<div class="panel">
+    <div class="nt-card-head">
+        <span class="panel-label">Персонаж</span>
+        <button class="nt-mini" aria-label="Изменить описание" @onclick="() => OnEdit.InvokeAsync(ProfileField.None)">✎</button>
+    </div>
+    <div class="nt-card-body">
+        <div class="nt-camp">
+            <span class="k">Кампания</span>
+            @if (Character.Campaign is { } campaign)
+            {
+                <span class="v">@campaign</span>
+            }
+            else
+            {
+                <span class="nt-empty-v">не указана</span>
+            }
+        </div>
+        <div class="nt-fld">
+            <span class="nt-fld-k">Мировоззрение</span>
+            <div class="nt-al-row">
+                <span class="nt-al-mini" aria-hidden="true">
+                    @for (int cell = 0; cell < CreationCatalog.Alignments.Count; cell++)
+                    {
+                        <i class="@(cell == AlignmentCell ? "on" : "")"></i>
+                    }
+                </span>
+                @if (Character.Alignment is { } alignment)
+                {
+                    <span class="nt-fld-v">@alignment</span>
+                }
+                else
+                {
+                    <span class="nt-empty-v">не выбрано</span>
+                }
+            </div>
+        </div>
+        @if (Character.Appearance is { } appearance)
+        {
+            <div class="nt-fld"><span class="nt-fld-k">Внешность</span><div class="nt-fld-v">@appearance</div></div>
+        }
+        @if (Character.Biography is { } biography)
+        {
+            bool isLong = NotesTexts.IsLong(biography);
+            <div class="nt-fld">
+                <span class="nt-fld-k">Биография</span>
+                <div class="nt-fld-v @(isLong && !_isBiographyOpen ? "nt-clamp3" : "")">@biography</div>
+                @if (isLong)
+                {
+                    <button class="nt-more" @onclick="() => _isBiographyOpen = !_isBiographyOpen">@(_isBiographyOpen ? "Свернуть" : "Читать дальше")</button>
+                }
+            </div>
+        }
+        @if (Character.Appearance is null || Character.Biography is null)
+        {
+            <div class="nt-fld add">
+                @if (Character.Appearance is null)
+                {
+                    <button class="nt-add-fld" @onclick="() => OnEdit.InvokeAsync(ProfileField.Appearance)">+ Внешность</button>
+                }
+                @if (Character.Biography is null)
+                {
+                    <button class="nt-add-fld" @onclick="() => OnEdit.InvokeAsync(ProfileField.Biography)">+ Биография</button>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+
+    /// <summary>Открыть правку; поле — куда сразу поставить курсор.</summary>
+    [Parameter] public EventCallback<ProfileField> OnEdit { get; set; }
+
+    private bool _isBiographyOpen;
+
+    private int? AlignmentCell => NotesTexts.AlignmentCell(Character.Alignment);
+}

@@ -1,0 +1,75 @@
+@* Правка описания персонажа на месте карточки «Персонаж». *@
+@using Arcanum.Domain.Creation
+@inherits NotesEditor
+
+<div class="panel nt-ed">
+    <div class="nt-card-head flat"><span class="panel-label">Персонаж</span></div>
+    <div class="sp-field">
+        <label class="lab" for="nt-campaign">Кампания</label>
+        <input id="nt-campaign" class="sp-input" value="@_campaign" maxlength="@Character.MaxCampaignLength"
+               @oninput="e => Typed(() => _campaign = Text(e))" />
+    </div>
+    <div class="sp-field">
+        <span class="lab">Мировоззрение</span>
+        <div class="nt-al-pick">
+            @foreach (var alignment in CreationCatalog.Alignments)
+            {
+                <button class="@(_alignment == alignment ? "on" : "")" @onclick="() => Picked(() => PickAlignment(alignment))">@alignment</button>
+            }
+        </div>
+    </div>
+    <div class="sp-field">
+        <label class="lab" for="nt-appearance">Внешность</label>
+        <textarea id="nt-appearance" @ref="_appearanceInput" class="sp-input ta nt-ta-s" value="@_appearance"
+                  maxlength="@Character.MaxAppearanceLength" @oninput="e => Typed(() => _appearance = Text(e))"></textarea>
+    </div>
+    <div class="sp-field">
+        <label class="lab" for="nt-biography">Биография</label>
+        <textarea id="nt-biography" @ref="_biographyInput" class="sp-input ta nt-ta-l" value="@_biography"
+                  maxlength="@Character.MaxBiographyLength" @oninput="e => Typed(() => _biography = Text(e))"></textarea>
+    </div>
+    <div class="nt-ed-foot">
+        <SaveMark Problem="@Problem" IsWaiting="IsWaiting" />
+        <button class="sp-btn" @onclick="Done">Готово</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+    [Parameter] public ProfileField Focus { get; set; }
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    private ElementReference _appearanceInput;
+    private ElementReference _biographyInput;
+    private string _campaign = "";
+    private string? _alignment;
+    private string _appearance = "";
+    private string _biography = "";
+
+    protected override void OnInitialized()
+    {
+        _campaign = Character.Campaign ?? "";
+        _alignment = Character.Alignment;
+        _appearance = Character.Appearance ?? "";
+        _biography = Character.Biography ?? "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        if (Focus == ProfileField.Appearance) await _appearanceInput.FocusAsync();
+        if (Focus == ProfileField.Biography) await _biographyInput.FocusAsync();
+    }
+
+    protected override string? Save() =>
+        State.TryApply(character => character.SetProfile(_campaign, _alignment, _appearance, _biography));
+
+    // Повторное нажатие на выбранное мировоззрение снимает выбор.
+    private void PickAlignment(string alignment) => _alignment = _alignment == alignment ? null : alignment;
+
+    private async Task Done()
+    {
+        if (SaveNow()) await OnDone.InvokeAsync();
+    }
+}
