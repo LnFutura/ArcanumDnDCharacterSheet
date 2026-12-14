@@ -1,0 +1,94 @@
+@* Предмет в списке снаряжения: строка, которая раскрывается в описание и действия. *@
+@inject CharacterState State
+
+<div class="gr-li @(IsOpen ? "open" : "")" @onclick="OnToggle">
+    <div class="gr-box @(Item.IsEquipped ? "eq" : "")"><GearIcon Kind="GearTexts.Icon(Item)" /></div>
+    <div class="gr-txt">
+        <div class="gr-n">
+            <span>@Item.Name</span>
+            @if (Item.RequiresAttunement)
+            {
+                <span class="sp-tag @(Item.IsAttuned ? "free" : "gr-idle")" title="@(Item.IsAttuned ? "Настроен" : "Нужна настройка")">настр.</span>
+            }
+        </div>
+        <div class="gr-s">@GearTexts.Summary(Character, Item)</div>
+    </div>
+    @if (!Item.IsEquipped)
+    {
+        <span class="gr-q @(Item.Quantity == 1 ? "one" : "")">×@Item.Quantity</span>
+    }
+    else if (GearTexts.WornStat(Character, Item) is (var value, var caption))
+    {
+        <span class="gr-stat"><b>@value</b><small>@caption</small></span>
+    }
+</div>
+
+@if (IsOpen)
+{
+    <div class="gr-more">
+        @if (!string.IsNullOrWhiteSpace(Item.Description))
+        {
+            <div class="sp-desc">@Item.Description</div>
+        }
+        <div class="sp-toggle-row" @onclick="ToggleEquipped">
+            <span class="sp-switch @(Item.IsEquipped ? "on" : "")"></span>@GearTexts.EquippedLabel(Item)
+        </div>
+        @if (Item.RequiresAttunement)
+        {
+            <div class="sp-toggle-row" @onclick="ToggleAttuned">
+                <span class="sp-switch @(Item.IsAttuned ? "on" : "")"></span>Настройка
+            </div>
+        }
+        <div class="gr-foot">
+            <button class="sp-step" aria-label="Меньше" @onclick="() => SetQuantity(Item.Quantity - 1)">−</button>
+            <span class="sp-val">@Item.Quantity</span>
+            <button class="sp-step" aria-label="Больше" @onclick="() => SetQuantity(Item.Quantity + 1)">+</button>
+            <button class="sp-lnk" @onclick="OnEdit">Изменить</button>
+            <button class="sp-lnk danger" @onclick="Remove">@(_isRemoveArmed ? "Точно убрать?" : "Убрать")</button>
+        </div>
+    </div>
+}
+
+@code {
+    private bool _isRemoveArmed;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+    [Parameter, EditorRequired] public CarriedItem Item { get; set; } = default!;
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+    [Parameter] public EventCallback OnEdit { get; set; }
+    [Parameter] public EventCallback<string> OnSay { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen) _isRemoveArmed = false;
+    }
+
+    private Task ToggleEquipped() =>
+        Try(c => Item.IsEquipped ? c.Unequip(Item.Id) : c.Equip(Item.Id));
+
+    private Task ToggleAttuned() =>
+        Try(c => Item.IsAttuned ? c.EndAttunement(Item.Id) : c.Attune(Item.Id));
+
+    private Task SetQuantity(int quantity) => Try(c => c.SetQuantity(Item.Id, quantity));
+
+    // Предмет с описанием назад не вернуть, поэтому убирается только со второго нажатия.
+    private async Task Remove()
+    {
+        if (!_isRemoveArmed)
+        {
+            _isRemoveArmed = true;
+            return;
+        }
+
+        string name = Item.Name;
+        State.Apply(c => c.RemoveCarried(Item.Id));
+        await OnSay.InvokeAsync($"«{name}» убрано");
+    }
+
+    private async Task Try(Func<Character, string?> change)
+    {
+        _isRemoveArmed = false;
+        if (State.TryApply(change) is { } error) await OnSay.InvokeAsync(error);
+    }
+}

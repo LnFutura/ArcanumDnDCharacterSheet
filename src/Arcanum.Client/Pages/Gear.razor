@@ -1,0 +1,244 @@
+@page "/gear"
+@inherits CharacterScreen
+
+<PageTitle>Arcanum</PageTitle>
+
+@if (State.Character is { } character)
+{
+    var worn = WornItems(character);
+    var stowed = character.CarriedItems().Where(item => !item.IsEquipped).ToList();
+    double weight = character.CarriedWeight;
+    int capacity = character.CarryingCapacity;
+
+    <CharacterHeader Character="character">
+        <button class="sp-round" aria-label="Добавить предмет" @onclick="() => OpenForm(null)">+</button>
+    </CharacterHeader>
+
+    <div class="body scroll">
+        @if (State.SaveError is { } saveError)
+        {
+            <div class="cc-save-error">@saveError</div>
+        }
+
+        <div class="panel @Folded(Worn)">
+            <button class="st-head" @onclick="() => Toggle(Worn)">
+                <span class="st-caret @Closed(Worn)">▾</span><span class="panel-label">Надето</span><span class="meta">@Count(worn.Count)</span>
+            </button>
+            @if (IsOpen(Worn))
+            {
+                <div class="gr-body">
+                    <div class="gr-sum">
+                        <span>КБ <b>@character.ArmorClass</b> = @GearTexts.ArmorClassLine(character)</span>
+                        <span class="gr-att">
+                            Настройка
+                            @for (int i = 0; i < Character.MaxAttunedItems; i++)
+                            {
+                                <i class="@(i < character.AttunedCount ? "on" : "")"></i>
+                            }
+                            @character.AttunedCount / @Character.MaxAttunedItems
+                        </span>
+                    </div>
+                    <div class="gr-list">
+                        @foreach (var item in worn)
+                        {
+                            <GearRow @key="item.Id" Character="character" Item="item" IsOpen="_open == item.Id" OnSay="Say"
+                                     OnToggle="() => ToggleRow(item.Id)" OnEdit="() => OpenForm(item)" />
+                        }
+                    </div>
+                    @if (worn.Count == 0)
+                    {
+                        <div class="st-none">Ничего не надето и не взято в руки.</div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="panel @Folded(Backpack)">
+            <button class="st-head" @onclick="() => Toggle(Backpack)">
+                <span class="st-caret @Closed(Backpack)">▾</span><span class="panel-label">Рюкзак</span><span class="meta">@Count(stowed.Count)</span>
+            </button>
+            @if (IsOpen(Backpack))
+            {
+                <div class="gr-body">
+                    <div class="gr-weight @(weight > capacity ? "over" : "")" title="Переносимый вес: Сила × 15 фунтов">
+                        <span class="k">Вес</span>
+                        <span class="track"><i style="width: @Percent(weight, capacity)%"></i></span>
+                        <span class="n">@GearTexts.Pounds(Math.Round(weight, 1)) <small>/ @capacity фнт</small></span>
+                    </div>
+                    @if (weight > capacity)
+                    {
+                        <div class="sp-warn">Груз тяжелее, чем персонаж может нести.</div>
+                    }
+                    <div class="gr-list">
+                        @foreach (var (title, items) in Groups(stowed))
+                        {
+                            <div class="gr-grp" @key="title">@title</div>
+                            @foreach (var item in items)
+                            {
+                                <GearRow @key="item.Id" Character="character" Item="item" IsOpen="_open == item.Id" OnSay="Say"
+                                         OnToggle="() => ToggleRow(item.Id)" OnEdit="() => OpenForm(item)" />
+                            }
+                        }
+                    </div>
+                    @if (stowed.Count == 0)
+                    {
+                        <div class="st-none">Рюкзак пуст.</div>
+                    }
+                </div>
+            }
+        </div>
+
+        <div class="panel gr-purse">
+            <div class="gr-coins" @onclick="() => _isEditingCoins = true">
+                @foreach (var coin in CoinKinds)
+                {
+                    int amount = coin.Get(character.Coins);
+                    <div class="gr-coin @(amount == 0 ? "zero" : "")" @key="coin.Label">
+                        @if (_isEditingCoins)
+                        {
+                            @* Ключ меняется при отказе: поле создаётся заново и снова показывает прежнее число. *@
+                            <input class="sp-input gr-coin-in" @key="_coinsVersion" value="@amount" inputmode="numeric" maxlength="6"
+                                   aria-label="@coin.Name" @onchange="e => SetCoin(character, coin, e)" />
+                        }
+                        else
+                        {
+                            <span class="v"><i class="@coin.Class"></i>@amount</span>
+                        }
+                        <span class="k" title="@coin.Name">@coin.Label</span>
+                    </div>
+                }
+            </div>
+            @if (_isEditingCoins)
+            {
+                <button class="sp-lnk" @onclick="() => _isEditingCoins = false">Готово</button>
+            }
+        </div>
+
+        <div class="sp-add" role="button" @onclick="() => OpenForm(null)"><b>+</b>Добавить предмет</div>
+    </div>
+
+    @if (_isFormOpen)
+    {
+        <GearFormSheet Character="character" Existing="_editing" OnClose="() => _isFormOpen = false"
+                       OnSaved="OnSaved" OnRemoved="OnRemoved" />
+    }
+    @if (_toast.Text is { } toast)
+    {
+        <div class="cc-toast sp-toast" @onclick="_toast.Close">@toast</div>
+    }
+}
+else
+{
+    <LoadingMessage />
+}
+
+@code {
+    private const string Worn = "worn";
+    private const string Backpack = "backpack";
+
+    private sealed record CoinKind(string Label, string Name, string Class, Func<Coins, int> Get);
+
+    private static readonly CoinKind[] CoinKinds =
+    [
+        new("пм", "Платиновые монеты", "pp", coins => coins.Platinum),
+        new("зм", "Золотые монеты", "gp", coins => coins.Gold),
+        new("см", "Серебряные монеты", "sp", coins => coins.Silver),
+        new("мм", "Медные монеты", "cp", coins => coins.Copper),
+    ];
+
+    private readonly ToastTimer _toast;
+    private readonly HashSet<string> _folded = [];
+    private Guid? _open;
+    private bool _isFormOpen;
+    private CarriedItem? _editing;
+    private bool _isEditingCoins;
+    private int _coinsVersion;
+
+    public Gear() => _toast = new ToastTimer(StateHasChanged, TimeSpan.FromSeconds(2.8));
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _toast.Dispose();
+    }
+
+    // Как на макете: сначала то, из чего сложен класс брони (доспех, щит, прибавки), затем оружие и вещи.
+    private static List<CarriedItem> WornItems(Character character) =>
+    [
+        .. character.Armor.Where(piece => piece.IsEquipped).OrderBy(piece => piece.Kind),
+        .. character.Weapons.Where(weapon => weapon.IsEquipped),
+        .. character.Items.Where(item => item.IsEquipped),
+    ];
+
+    // Убранное оружие и доспехи идут первой группой, вещи — по видам в порядке макета.
+    private static IEnumerable<(string Title, List<CarriedItem> Items)> Groups(List<CarriedItem> stowed)
+    {
+        var arms = stowed.Where(item => item is Weapon or ArmorPiece).ToList();
+        if (arms.Count > 0) yield return (GearTexts.WeaponsAndArmorGroup, arms);
+
+        foreach (var category in GearTexts.BackpackOrder)
+        {
+            var items = stowed.OfType<Item>().Where(item => item.Category == category).ToList<CarriedItem>();
+            if (items.Count > 0) yield return (GearTexts.Group(category), items);
+        }
+    }
+
+    private static string Count(int count) => $"{count} {Format.Plural(count, "предмет", "предмета", "предметов")}";
+
+    private static int Percent(double weight, int capacity) =>
+        capacity <= 0 ? 100 : (int)Math.Clamp(Math.Round(weight / capacity * 100), 0, 100);
+
+    private bool IsOpen(string section) => !_folded.Contains(section);
+
+    private string Folded(string section) => IsOpen(section) ? "" : "st-folded";
+
+    private string Closed(string section) => IsOpen(section) ? "" : "closed";
+
+    private void Toggle(string section)
+    {
+        if (!_folded.Remove(section)) _folded.Add(section);
+    }
+
+    private void ToggleRow(Guid id) => _open = _open == id ? null : id;
+
+    private void OpenForm(CarriedItem? item)
+    {
+        _editing = item;
+        _isFormOpen = true;
+    }
+
+    private void OnSaved(CarriedItem item)
+    {
+        bool isNew = _editing is null;
+        _isFormOpen = false;
+        _open = item.Id;
+        // Новый предмет должен быть виден сразу, даже если его раздел был свёрнут.
+        _folded.Remove(item.IsEquipped ? Worn : Backpack);
+        Say(isNew ? $"«{item.Name.Trim()}» добавлено" : $"«{item.Name.Trim()}» изменено");
+    }
+
+    private void OnRemoved(CarriedItem item)
+    {
+        _isFormOpen = false;
+        _open = null;
+        Say($"«{item.Name}» убрано");
+    }
+
+    private void SetCoin(Character character, CoinKind coin, ChangeEventArgs e)
+    {
+        string text = (e.Value as string ?? "").Trim();
+        int? amount = text.Length == 0 ? 0 : int.TryParse(text, out int parsed) ? parsed : null;
+
+        var coins = character.Coins;
+        int Pick(CoinKind kind) => kind == coin ? amount ?? -1 : kind.Get(coins);
+        var error = amount is null
+            ? "Монеты — это целое число."
+            : State.TryApply(c => c.SetCoins(Pick(CoinKinds[0]), Pick(CoinKinds[1]), Pick(CoinKinds[2]), Pick(CoinKinds[3])));
+        if (error is null) return;
+
+        _coinsVersion++;
+        Say(error);
+    }
+
+    private void Say(string text) => _toast.Show(text);
+}

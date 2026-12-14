@@ -38,6 +38,16 @@
             <button class="sp-step" aria-label="Больше" @onclick="() => Try(c => c.SetAttacksPerAction(c.AttacksPerAction + 1))">+</button>
         </div>
         <div class="sp-field">
+            <span class="lab">Класс брони без доспехов</span>
+            <div class="sp-chips">
+                <span class="sp-chip @(Character.UnarmoredDefenseAbility is null ? "on" : "")" @onclick="() => Do(c => c.SetUnarmoredDefense(null))">10 + Ловкость</span>
+                @foreach (var ability in UnarmoredDefenseAbilities)
+                {
+                    <span class="sp-chip @(Character.UnarmoredDefenseAbility == ability ? "on" : "")" @onclick="() => Do(c => c.SetUnarmoredDefense(ability))">+ @Format.FullName(ability)</span>
+                }
+            </div>
+        </div>
+        <div class="sp-field">
             <span class="lab">Кость хитов</span>
             <div class="sp-chips">
                 @foreach (int sides in Character.HitDice)
@@ -51,6 +61,9 @@
 
 @code {
     private const int SpeedStep = 5;
+
+    // Защита без доспехов варвара и монаха. Доспехи и щит заводятся на экране «Снаряжение».
+    private static readonly AbilityType[] UnarmoredDefenseAbilities = [AbilityType.Constitution, AbilityType.Wisdom];
     private int _nameVersion;
 
     private async Task Rename(ChangeEventArgs e)

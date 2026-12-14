@@ -1,0 +1,395 @@
+@* Нижний лист с предметом: новая вещь, оружие или доспех либо правка существующего. *@
+@using Arcanum.Domain.Creation
+@inject CharacterState State
+
+<div class="sp-scrim" @onclick="OnClose"></div>
+<div class="sp-sheet">
+    <div class="sp-handle"></div>
+    <div class="sp-sheet-hdr">
+        <span class="sp-x"></span>
+        <span class="sp-sheet-t">@(Existing is null ? "Новый предмет" : "Правка предмета")</span>
+        <button class="sp-x" aria-label="Закрыть" @onclick="OnClose">✕</button>
+    </div>
+
+    <div class="sp-sheet-body">
+        <div class="sp-form">
+            @if (Existing is null)
+            {
+                <div class="sp-field">
+                    <span class="lab">Что это</span>
+                    <div class="sp-chips">
+                        <span class="sp-chip @(_kind == Kind.Item ? "on" : "")" @onclick="() => SetKind(Kind.Item)">Вещь</span>
+                        <span class="sp-chip @(_kind == Kind.Weapon ? "on" : "")" @onclick="() => SetKind(Kind.Weapon)">Оружие</span>
+                        <span class="sp-chip @(_kind == Kind.Armor ? "on" : "")" @onclick="() => SetKind(Kind.Armor)">Доспех</span>
+                    </div>
+                </div>
+
+                @if (_kind == Kind.Weapon)
+                {
+                    <div class="sp-field">
+                        <span class="lab">Из книги правил</span>
+                        <select class="sp-input gr-select" @onchange="PickWeapon">
+                            <option value="">Своё оружие</option>
+                            @foreach (var weapon in CreationCatalog.Weapons)
+                            {
+                                <option value="@weapon.Id" selected="@(_template == weapon.Id)">@weapon.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+                else if (_kind == Kind.Armor)
+                {
+                    <div class="sp-field">
+                        <span class="lab">Из книги правил</span>
+                        <select class="sp-input gr-select" @onchange="PickArmor">
+                            <option value="">Свой доспех</option>
+                            @foreach (var armor in CreationCatalog.Armors)
+                            {
+                                <option value="@armor.Id" selected="@(_template == armor.Id)">@armor.Name</option>
+                            }
+                        </select>
+                    </div>
+                }
+            }
+
+            <div class="sp-field">
+                <span class="lab">Название</span>
+                <input class="sp-input" value="@_name" maxlength="80" placeholder="@NamePlaceholder" @oninput="e => _name = Text(e)" />
+            </div>
+
+            @if (_kind == Kind.Item)
+            {
+                <div class="sp-field">
+                    <span class="lab">Вид</span>
+                    <div class="sp-chips">
+                        @foreach (var category in Enum.GetValues<ItemCategory>())
+                        {
+                            <span class="sp-chip @(_category == category ? "on" : "")" @onclick="() => _category = category">@GearTexts.Category(category)</span>
+                        }
+                    </div>
+                </div>
+            }
+            else if (_kind == Kind.Weapon)
+            {
+                <div class="sp-field">
+                    <span class="lab">Кость урона</span>
+                    <div class="sp-chips">
+                        @foreach (string dice in WithCurrent(DamageDice, _dice))
+                        {
+                            <span class="sp-chip @(_dice == dice ? "on" : "")" @onclick="() => _dice = dice">@Format.Dice(dice)</span>
+                        }
+                    </div>
+                </div>
+                <div class="sp-field">
+                    <span class="lab">Тип урона</span>
+                    <div class="sp-chips">
+                        @foreach (var type in DamageTypes)
+                        {
+                            <span class="sp-chip @(_damageType == type ? "on" : "")" @onclick="() => _damageType = type">@Format.DamageName(type)</span>
+                        }
+                    </div>
+                </div>
+                <div class="sp-field">
+                    <span class="lab">Характеристика атаки</span>
+                    <div class="sp-chips">
+                        @foreach (var ability in Enum.GetValues<AbilityType>())
+                        {
+                            <span class="sp-chip @(_ability == ability ? "on" : "")" @onclick="() => _ability = ability">@Format.FullName(ability)</span>
+                        }
+                    </div>
+                </div>
+                <div class="sp-field">
+                    <span class="lab">Дистанция</span>
+                    <input class="sp-input" value="@_range" maxlength="40" placeholder="Например, 5 фт или 80/320 фт" @oninput="e => _range = Text(e)" />
+                </div>
+                <div class="sp-toggle-row" @onclick="() => _isMelee = !_isMelee">
+                    <span class="sp-switch @(_isMelee ? "on" : "")"></span>Рукопашное
+                </div>
+                <div class="sp-toggle-row" @onclick="() => _isProficient = !_isProficient">
+                    <span class="sp-switch @(_isProficient ? "on" : "")"></span>Владею: к атаке идёт бонус мастерства
+                </div>
+            }
+            else
+            {
+                <div class="sp-field">
+                    <span class="lab">Что защищает</span>
+                    <div class="sp-chips">
+                        @foreach (var kind in Enum.GetValues<ArmorKind>())
+                        {
+                            <span class="sp-chip @(_armorKind == kind ? "on" : "")" @onclick="() => SetArmorKind(kind)">@GearTexts.ArmorKindName(kind)</span>
+                        }
+                    </div>
+                </div>
+                <div class="st-ed-row">
+                    <span class="st-ed-k">@(IsBodyArmor ? "Класс брони" : "Прибавка к классу брони")<small>@(IsBodyArmor ? "без Ловкости" : "сверх доспеха")</small></span>
+                    <button class="sp-step" aria-label="Меньше" @onclick="() => _armorClass = Math.Max(0, _armorClass - 1)">−</button>
+                    <span class="sp-val">@(IsBodyArmor ? _armorClass.ToString() : Format.Signed(_armorClass))</span>
+                    <button class="sp-step" aria-label="Больше" @onclick="() => _armorClass = Math.Min(Character.MaxArmorValue, _armorClass + 1)">+</button>
+                </div>
+                @if (IsBodyArmor)
+                {
+                    <div class="sp-field">
+                        <span class="lab">Вес доспеха</span>
+                        <div class="sp-chips">
+                            @foreach (var limit in Enum.GetValues<DexterityLimit>())
+                            {
+                                <span class="sp-chip @(_dexterity == limit ? "on" : "")" @onclick="() => _dexterity = limit">@GearTexts.Dexterity(limit)</span>
+                            }
+                        </div>
+                    </div>
+                    <div class="sp-toggle-row" @onclick="() => _stealth = !_stealth">
+                        <span class="sp-switch @(_stealth ? "on" : "")"></span>Помеха к Скрытности
+                    </div>
+                }
+            }
+
+            <div class="st-ed-row">
+                <span class="st-ed-k">Количество</span>
+                <button class="sp-step" aria-label="Меньше" @onclick="() => _quantity = Math.Max(1, _quantity - 1)">−</button>
+                <span class="sp-val">@_quantity</span>
+                <button class="sp-step" aria-label="Больше" @onclick="() => _quantity = Math.Min(Character.MaxItemQuantity, _quantity + 1)">+</button>
+            </div>
+            <div class="sp-field">
+                <span class="lab">Вес одной штуки, фунтов</span>
+                <input class="sp-input" value="@_weight" maxlength="8" inputmode="decimal" placeholder="Пусто — вес не учитывается" @oninput="e => _weight = Text(e)" />
+            </div>
+
+            <div class="sp-field">
+                <span class="lab">Описание</span>
+                <textarea class="sp-input ta" maxlength="2000" placeholder="Что это и что умеет"
+                          value="@_description" @oninput="e => _description = Text(e)"></textarea>
+            </div>
+
+            <div class="sp-toggle-row" @onclick="() => _isEquipped = !_isEquipped">
+                <span class="sp-switch @(_isEquipped ? "on" : "")"></span>@EquippedLabel
+            </div>
+            <div class="sp-toggle-row" @onclick="() => _requiresAttunement = !_requiresAttunement">
+                <span class="sp-switch @(_requiresAttunement ? "on" : "")"></span>Магический: требует настройки
+            </div>
+
+            @if (_error is not null)
+            {
+                <div class="sp-warn">@_error</div>
+            }
+        </div>
+    </div>
+
+    <div class="sp-sheet-foot">
+        @if (Existing is not null)
+        {
+            <button class="sp-btn ghost @(_isRemoveArmed ? "danger" : "")" @onclick="Remove">@(_isRemoveArmed ? "Точно убрать?" : "Убрать")</button>
+        }
+        <button class="sp-btn wide" @onclick="Save">Сохранить</button>
+    </div>
+</div>
+
+@code {
+    private enum Kind { Item, Weapon, Armor }
+
+    private const int BodyArmorClass = 11;
+    private const int ShieldBonus = 2;
+    private const int OtherBonus = 1;
+
+    private static readonly string[] DamageDice = ["1d4", "1d6", "1d8", "1d10", "1d12", "2d6"];
+
+    // Оружие чаще всего рубит, колет или дробит, поэтому эти три типа стоят первыми.
+    private static readonly DamageType[] DamageTypes =
+    [
+        DamageType.Slashing, DamageType.Piercing, DamageType.Bludgeoning,
+        .. Enum.GetValues<DamageType>().Where(type => type is not (DamageType.Slashing or DamageType.Piercing or DamageType.Bludgeoning)),
+    ];
+
+    private Guid _id = Guid.NewGuid();
+    private Kind _kind = Kind.Item;
+    private string _template = "";
+    private string _name = "";
+    private string _description = "";
+    private int _quantity = 1;
+    private string _weight = "";
+    private bool _isEquipped;
+    private bool _requiresAttunement;
+
+    private ItemCategory _category = ItemCategory.Gear;
+
+    private AbilityType _ability = AbilityType.Strength;
+    private bool _isProficient = true;
+    private string _dice = "1d6";
+    private DamageType _damageType = DamageType.Slashing;
+    private bool _isMelee = true;
+    private string _range = "5 фт";
+
+    private ArmorKind _armorKind = ArmorKind.Body;
+    private int _armorClass = BodyArmorClass;
+    private DexterityLimit _dexterity = DexterityLimit.Full;
+    private bool _stealth;
+
+    private string? _error;
+    private bool _isRemoveArmed;
+
+    [Parameter, EditorRequired] public Character Character { get; set; } = default!;
+
+    /// <summary>Предмет, который правят; null — добавляется новый.</summary>
+    [Parameter] public CarriedItem? Existing { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<CarriedItem> OnSaved { get; set; }
+    [Parameter] public EventCallback<CarriedItem> OnRemoved { get; set; }
+
+    private bool IsBodyArmor => _armorKind == ArmorKind.Body;
+
+    private string NamePlaceholder => _kind switch
+    {
+        Kind.Weapon => "Например, Длинный меч",
+        Kind.Armor => "Например, Кольчуга",
+        _ => "Например, Зелье лечения",
+    };
+
+    private string EquippedLabel => _kind switch
+    {
+        Kind.Weapon => "В руках: видно на экране «Бой»",
+        Kind.Armor => IsBodyArmor ? "Надето: входит в класс брони" : "Надето: прибавляется к классу брони",
+        _ => "Надето, а не лежит в рюкзаке",
+    };
+
+    protected override void OnInitialized()
+    {
+        if (Existing is null) return;
+
+        Fill(Existing);
+        _id = Existing.Id;
+    }
+
+    // Поля формы заполняются и из правимого предмета, и из строки справочника.
+    private void Fill(CarriedItem item)
+    {
+        _name = item.Name;
+        _description = item.Description;
+        _quantity = item.Quantity;
+        _weight = item.Weight > 0 ? GearTexts.Pounds(item.Weight) : "";
+        _isEquipped = item.IsEquipped;
+        _requiresAttunement = item.RequiresAttunement;
+
+        switch (item)
+        {
+            case Weapon weapon:
+                _kind = Kind.Weapon;
+                _ability = weapon.Ability;
+                _isProficient = weapon.IsProficient;
+                _dice = weapon.DamageDice;
+                _damageType = weapon.DamageType;
+                _isMelee = weapon.IsMelee;
+                _range = weapon.Range;
+                break;
+            case ArmorPiece piece:
+                _kind = Kind.Armor;
+                _armorKind = piece.Kind;
+                _armorClass = piece.ArmorClass;
+                _dexterity = piece.Dexterity;
+                _stealth = piece.HasStealthDisadvantage;
+                break;
+            case Item thing:
+                _kind = Kind.Item;
+                _category = thing.Category;
+                break;
+        }
+    }
+
+    private void SetKind(Kind kind)
+    {
+        if (_kind == kind) return;
+
+        _kind = kind;
+        _template = "";
+        // Оружие и доспех заводят, чтобы ими пользоваться, а вещь обычно кладут в рюкзак.
+        _isEquipped = kind != Kind.Item;
+    }
+
+    private void SetArmorKind(ArmorKind kind)
+    {
+        if (_armorKind == kind) return;
+
+        _armorKind = kind;
+        _armorClass = kind switch
+        {
+            ArmorKind.Body => BodyArmorClass,
+            ArmorKind.Shield => ShieldBonus,
+            _ => OtherBonus,
+        };
+    }
+
+    private void PickWeapon(ChangeEventArgs e)
+    {
+        _template = Text(e);
+        if (CreationCatalog.FindWeapon(_template) is not { } option) return;
+
+        bool hasMastery = Character.WeaponMasteries.Contains(option.Name);
+        Fill(option.ToWeapon(Character.Abilities, isProficient: true, hasMastery));
+    }
+
+    private void PickArmor(ChangeEventArgs e)
+    {
+        _template = Text(e);
+        if (CreationCatalog.Armors.FirstOrDefault(armor => armor.Id == _template) is { } option) Fill(option.ToPiece());
+    }
+
+    // Кость, которой нет среди готовых, остаётся отдельным вариантом: правка не должна молча её менять.
+    private static IEnumerable<string> WithCurrent(string[] options, string current) =>
+        string.IsNullOrWhiteSpace(current) || options.Contains(current) ? options : options.Append(current);
+
+    private CarriedItem? Build()
+    {
+        if (GearTexts.ParsePounds(_weight) is not double weight)
+        {
+            _error = "Вес — это число, например 2 или 0,5.";
+            return null;
+        }
+
+        CarriedItem item = _kind switch
+        {
+            Kind.Weapon => new Weapon
+            {
+                Ability = _ability, IsProficient = _isProficient, DamageDice = _dice, DamageType = _damageType,
+                IsMelee = _isMelee, Range = _range.Trim(),
+            },
+            Kind.Armor => new ArmorPiece
+            {
+                Kind = _armorKind, ArmorClass = _armorClass,
+                Dexterity = IsBodyArmor ? _dexterity : DexterityLimit.None,
+                HasStealthDisadvantage = IsBodyArmor && _stealth,
+            },
+            _ => new Item { Category = _category },
+        };
+        item.Id = _id;
+        item.Name = _name;
+        item.Description = _description;
+        item.Quantity = _quantity;
+        item.Weight = weight;
+        item.IsEquipped = _isEquipped;
+        item.RequiresAttunement = _requiresAttunement;
+        return item;
+    }
+
+    private async Task Save()
+    {
+        if (Build() is not { } item) return;
+
+        _error = State.TryApply(c => c.SaveCarried(item));
+        if (_error is null) await OnSaved.InvokeAsync(item);
+    }
+
+    // Предмет с описанием назад не вернуть, поэтому убирается только со второго нажатия.
+    private async Task Remove()
+    {
+        if (Existing is null) return;
+        if (!_isRemoveArmed)
+        {
+            _isRemoveArmed = true;
+            return;
+        }
+
+        State.Apply(c => c.RemoveCarried(Existing.Id));
+        await OnRemoved.InvokeAsync(Existing);
+    }
+
+    private static string Text(ChangeEventArgs e) => e.Value as string ?? "";
+}
