@@ -9,7 +9,7 @@ public static partial class CreationCatalog
     // могли бы собраться раньше самих вещей.
 
     private static KitItem ExplorersPack => new("Набор путешественника", Gear, 55);
-    private static KitItem DungeoneersPack => new("Набор исследователя подземелий", Gear, 65);
+    private static KitItem DungeoneersPack => new("Набор исследователя подземелий", Gear, 55);
     private static KitItem PriestsPack => new("Набор священника", Gear, 29);
     private static KitItem ScholarsPack => new("Набор учёного", Gear, 22);
     private static KitItem BurglarsPack => new("Набор взломщика", Gear, 42);
@@ -29,6 +29,7 @@ public static partial class CreationCatalog
     private static KitItem Crowbar => new("Ломик", Gear, 5);
     private static KitItem Pouches => new("Кошель", Gear, 1, 2, "2 кошеля");
 
+    // В таблицах SRD 5.2.1 книги заклинаний нет: вес взят из Книги игрока 2014 года.
     private static KitItem Spellbook => new("Книга заклинаний", Papers, 3);
     private static KitItem Book(string topic) => new($"Книга ({topic})", Papers, 5);
     private static KitItem Parchment(int sheets) => new("Пергамент", Papers, 0, sheets, $"Пергамент ({sheets} листов)");

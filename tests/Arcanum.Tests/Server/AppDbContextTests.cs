@@ -287,4 +287,33 @@ public class AppDbContextTests
 
         Assert.All(demo, saved => Assert.Empty(Load(saved).Validate()));
     }
+
+    [Fact]
+    public void DungeoneersPackSavedWithOldWeight_GetsWeightFromSrd()
+    {
+        // Откат на шаг назад и повтор миграции воспроизводят базу, где набор записан с прежним весом 65 фунтов.
+        const string pack = "Набор исследователя подземелий";
+        using var database = new TestDatabase();
+        var aldric = DemoCharacters.Aldric();
+        aldric.Items =
+        [
+            new() { Name = pack, Category = ItemCategory.Gear, Weight = 65 },
+            new() { Name = pack, Category = ItemCategory.Gear, Weight = 40 },      // вес уже поправлен игроком
+            new() { Name = "Сундук с книгами", Category = ItemCategory.Gear, Weight = 65 },
+        ];
+        using (var context = database.CreateContext())
+        {
+            context.Characters.Add(aldric);
+            context.SaveChanges();
+
+            var migrator = context.GetService<IMigrator>();
+            migrator.Migrate("AddJournal");
+            migrator.Migrate();
+        }
+
+        using var check = database.CreateContext();
+        Assert.Equal(
+            [(pack, 40.0), (pack, 55.0), ("Сундук с книгами", 65.0)],
+            check.Characters.Single().Items.Select(item => (item.Name, item.Weight)).Order());
+    }
 }
