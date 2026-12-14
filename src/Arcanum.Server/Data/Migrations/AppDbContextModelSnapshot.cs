@@ -15,7 +15,7 @@ namespace Arcanum.Server.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.13");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Arcanum.Domain.Character", b =>
                 {
@@ -615,6 +615,48 @@ namespace Arcanum.Server.Data.Migrations
                                 .HasForeignKey("CharacterId");
                         });
 
+                    b.OwnsMany("Arcanum.Domain.JournalEntry", "Journal", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .ValueGeneratedOnAdd()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Category")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<Guid>("CharacterId")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<DateTime>("CreatedAt")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<bool>("IsPinned")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<int>("Position")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Text")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Title")
+                                .IsRequired()
+                                .HasColumnType("TEXT");
+
+                            b1.Property<DateTime>("UpdatedAt")
+                                .HasColumnType("TEXT");
+
+                            b1.HasKey("Id");
+
+                            b1.HasIndex("CharacterId");
+
+                            b1.ToTable("JournalEntries", (string)null);
+
+                            b1.WithOwner()
+                                .HasForeignKey("CharacterId");
+                        });
+
                     b.OwnsMany("Arcanum.Domain.Resource", "Resources", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -894,6 +936,8 @@ namespace Arcanum.Server.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Items");
+
+                    b.Navigation("Journal");
 
                     b.Navigation("Resources");
 

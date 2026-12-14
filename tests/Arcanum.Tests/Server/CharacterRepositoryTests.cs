@@ -153,4 +153,37 @@ public class CharacterRepositoryTests : IDisposable
             Assert.Equal(aldric.Items.Where((_, index) => index != 1).Select(i => i.Name), loaded!.Items.Select(i => i.Name));
         }
     }
+
+    [Fact]
+    public async Task Journal_SurvivesSaveAndLoadInOrder()
+    {
+        var created = new DateTime(2026, 12, 5, 19, 30, 0, DateTimeKind.Utc);
+        var aldric = DemoCharacters.Aldric();
+        aldric.SetProfile("Тени Барового", "Законно-добрый", "Высокий, светловолосый.", "Младший сын.\n\nУшёл в храм.");
+        aldric.SaveJournalEntry(new JournalEntry { Title = "Вальгрен", Text = "Туман не уходит\nдаже днём.", Category = JournalCategory.Place }, created);
+        aldric.SaveJournalEntry(new JournalEntry { Title = "", Text = "Арно должен нам 10 зм." }, created.AddDays(1));
+        aldric.SaveJournalEntry(new JournalEntry { Title = "Вернуть серебряный символ", Category = JournalCategory.Quest }, created.AddDays(7));
+        aldric.SetJournalPinned(aldric.Journal[2].Id, true);
+        aldric.SaveJournalEntry(new JournalEntry { Id = aldric.Journal[0].Id, Title = "Вальгрен", Text = "Таверна «Синий фонарь».", Category = JournalCategory.Place }, created.AddDays(8));
+        Assert.Empty(aldric.Validate());
+
+        using (var _ = TakeContext(out var repository))
+        {
+            await repository.SaveAsync(aldric);
+        }
+
+        using (var _ = TakeContext(out var repository))
+        {
+            var loaded = await repository.GetByIdAsync(aldric.Id);
+
+            Assert.Equal(("Тени Барового", "Законно-добрый", "Высокий, светловолосый.", "Младший сын.\n\nУшёл в храм."),
+                (loaded!.Campaign, loaded.Alignment, loaded.Appearance, loaded.Biography));
+            Assert.Equal(
+                aldric.Journal.Select(e => (e.Id, e.Title, e.Text, e.Category, e.IsPinned, e.CreatedAt, e.UpdatedAt)),
+                loaded.Journal.Select(e => (e.Id, e.Title, e.Text, e.Category, e.IsPinned, e.CreatedAt, e.UpdatedAt)));
+            // Время записей читается как UTC, иначе «изменено вчера» на телефоне съехало бы на часы.
+            Assert.All(loaded.Journal, e => Assert.Equal(DateTimeKind.Utc, e.CreatedAt.Kind));
+            Assert.Equal(["Вернуть серебряный символ", "", "Вальгрен"], loaded.JournalEntries().Select(e => e.Title));
+        }
+    }
 }

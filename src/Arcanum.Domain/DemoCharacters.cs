@@ -23,7 +23,44 @@ public static class DemoCharacters
         {
             character.UpdatedAt = now - age;
         }
+        characters[1].Character.Journal = AldricJournal(now);
         return characters.Select(c => c.Character).ToList();
+    }
+
+    // Записи из макета экрана «Заметки». Время считается от «сейчас», чтобы даты в журнале не устаревали.
+    private static List<JournalEntry> AldricJournal(DateTime now)
+    {
+        DateTime lastSession = now.AddDays(-2), earlierSession = now.AddDays(-9);
+        return
+        [
+            new()
+            {
+                Title = "Вальгрен", Category = JournalCategory.Place, CreatedAt = earlierSession, UpdatedAt = earlierSession,
+                Text = "Деревня в долине, туман не уходит даже днём. Таверна «Синий фонарь», хозяин Арно продаёт сведения за выпивку.",
+            },
+            new()
+            {
+                Title = "Мадам Вельна", Category = JournalCategory.Person, CreatedAt = earlierSession.AddHours(1), UpdatedAt = earlierSession.AddHours(1),
+                Text = "Гадалка у моста. Говорит загадками. Сказала, что меч найдётся «там, где спят крылья». Доверять осторожно.",
+            },
+            new()
+            {
+                Title = "Сессия 12: итоги", Category = JournalCategory.Other, CreatedAt = lastSession, UpdatedAt = now.AddDays(-1),
+                Text = "Добрались до Вальгрена к ночи. В таверне «Синий фонарь» хозяин Арно рассказал о пропавших пастухах и о старой мельнице, "
+                    + "где по ночам горит свет. Ива нашла на дороге следы волков, слишком крупные для обычных.\n\n"
+                    + "На мельнице нас ждали три тени. Сайрен сжёг двоих, третья ушла сквозь стену. Внутри нашли дневник мельника: "
+                    + "последние страницы вырваны, на обложке знак — крыло в круге.\n\n"
+                    + "Мирра считает, что знак принадлежит ордену, о котором говорила гадалка. Решили утром идти к мосту и расспросить Вельну ещё раз.\n\n"
+                    + "Не забыть: Арно должен нам за пастухов 10 зм. Брокк обещал вернуть ему топор.",
+            },
+            new()
+            {
+                Title = "Вернуть серебряный символ", Category = JournalCategory.Quest, IsPinned = true,
+                CreatedAt = lastSession.AddHours(1), UpdatedAt = lastSession.AddHours(1),
+                Text = "Отец Ивар просит вернуть символ, украденный из часовни. Вор ушёл по старой мельничной дороге на север. "
+                    + "Награда — 50 зм и благословение храма.",
+            },
+        ];
     }
 
     public static Character Aldric()
@@ -43,6 +80,11 @@ public static class DemoCharacters
             HitDie = 10,
             Speed = 30,
             Campaign = "Тени Барового",
+            Alignment = "Законно-добрый",
+            Appearance = "Высокий, светловолосый, на щеке старый шрам от когтей. Поверх кольчуги белый табард с солнцем.",
+            Biography = "Младший сын обедневшего рыцарского дома. В шестнадцать ушёл послушником в храм Утреннего Света, "
+                + "учился письму и молитвам. Клятву принёс после того, как туман забрал его родную деревню, и с тех пор ищет, "
+                + "откуда этот туман приходит. Не любит говорить о семье и не пьёт вина.",
             AttacksPerAction = 2,
             SaveBonusAbility = AbilityType.Charisma,
             HasHeroicInspiration = true,

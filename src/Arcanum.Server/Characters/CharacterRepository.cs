@@ -32,6 +32,7 @@ public class CharacterRepository(AppDbContext db)
         character.Items = InSavedOrder(character.Items);
         character.SpecialActions = InSavedOrder(character.SpecialActions);
         character.ActiveEffects = InSavedOrder(character.ActiveEffects);
+        character.Journal = InSavedOrder(character.Journal);
         character.Spellcasting?.SlotLevels.Sort((a, b) => a.Level.CompareTo(b.Level));
 
         // Отпустить объекты: дальше в этом же запросе персонажа могут сохранить заново.
@@ -58,6 +59,7 @@ public class CharacterRepository(AppDbContext db)
         RememberOrder(character.Items);
         RememberOrder(character.SpecialActions);
         RememberOrder(character.ActiveEffects);
+        RememberOrder(character.Journal);
         await db.SaveChangesAsync();
 
         await transaction.CommitAsync();

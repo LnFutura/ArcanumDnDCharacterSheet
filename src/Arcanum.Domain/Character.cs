@@ -577,6 +577,7 @@ public partial class Character
         foreach (var item in copy.Items) item.Id = Guid.NewGuid();
         foreach (var feature in copy.Features) feature.Id = Guid.NewGuid();
         foreach (var weapon in copy.Weapons) weapon.Id = Guid.NewGuid();
+        foreach (var entry in copy.Journal) entry.Id = Guid.NewGuid();
 
         var newResourceIds = new Dictionary<Guid, Guid>();
         foreach (var resource in copy.Resources)
@@ -657,6 +658,7 @@ public partial class Character
         if (Armor.Count(piece => piece.IsEquipped && piece.Kind == ArmorKind.Shield) > 1) errors.Add("В руке может быть только один щит.");
         if (AttunedCount > MaxAttunedItems) errors.Add($"Настроиться можно не больше чем на {MaxAttunedItems} предмета.");
         if (ActiveEffects.Any(e => string.IsNullOrWhiteSpace(e.Name))) errors.Add("У эффекта должно быть название.");
+        ValidateNotes(errors);
 
         foreach (var action in SpecialActions)
         {

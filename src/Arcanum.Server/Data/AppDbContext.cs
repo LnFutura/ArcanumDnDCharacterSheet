@@ -140,6 +140,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
                 effects.HasKey(e => e.Id);
                 effects.Property<int>(PositionColumn);
             });
+            character.OwnsMany(c => c.Journal, journal =>
+            {
+                journal.ToTable("JournalEntries");
+                journal.WithOwner().HasForeignKey("CharacterId");
+                journal.HasKey(e => e.Id);
+                journal.Property<int>(PositionColumn);
+            });
         });
 
         modelBuilder.Entity<Spell>(spell =>
